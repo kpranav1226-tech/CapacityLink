@@ -39,9 +39,9 @@ export function BookingCard({ compact = false }: { compact?: boolean }) {
   }, [submitted, mode, from, to, date, weight, volume, vehicles]);
   return <div className={`rounded-lg border border-border bg-card shadow-panel ${compact ? "p-5 md:p-7" : "p-5 md:p-7 lg:p-8"}`}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-5">
-      <div className="inline-flex rounded-md bg-muted p-1" role="tablist" aria-label="Booking mode">
-        <Button role="tab" aria-selected={mode === "shipment"} type="button" variant={mode === "shipment" ? "default" : "ghost"} className="h-9 px-3 text-xs font-bold sm:px-5 sm:text-sm" onClick={() => { setMode("shipment"); setSubmitted(false); }}><Package size={15} /> Book a Shipment</Button>
-        <Button role="tab" aria-selected={mode === "load"} type="button" variant={mode === "load" ? "default" : "ghost"} className="h-9 px-3 text-xs font-bold sm:px-5 sm:text-sm" onClick={() => { setMode("load"); setSubmitted(false); }}><Truck size={15} /> Find Return Load <span className="hidden sm:inline">(Transporter)</span></Button>
+      <div className="flex w-full flex-wrap gap-1 rounded-md bg-muted p-1 sm:inline-flex sm:w-auto" role="tablist" aria-label="Booking mode">
+        <Button role="tab" aria-selected={mode === "shipment"} type="button" variant={mode === "shipment" ? "default" : "ghost"} className="h-9 flex-1 px-3 text-xs font-bold sm:flex-initial sm:px-5 sm:text-sm" onClick={() => { setMode("shipment"); setSubmitted(false); }}><Package size={15} /> Book a Shipment</Button>
+        <Button role="tab" aria-selected={mode === "load"} type="button" variant={mode === "load" ? "default" : "ghost"} className="h-9 flex-1 px-3 text-xs font-bold sm:flex-initial sm:px-5 sm:text-sm" onClick={() => { setMode("load"); setSubmitted(false); }}><Truck size={15} /> Find Return Load <span className="hidden sm:inline">(Transporter)</span></Button>
       </div>
       <span className="hidden text-xs font-semibold text-muted-foreground lg:inline-flex lg:items-center lg:gap-1.5"><Zap size={14} className="text-primary" /> Chittoor–Bengaluru Pilot Corridor</span>
     </div>

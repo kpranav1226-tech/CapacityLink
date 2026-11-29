@@ -1,10 +1,9 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { ArrowRight, Menu, Search, X } from "lucide-react";
+import { ArrowRight, Menu, Search, Truck, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import logoAsset from "@/assets/capacitylink-logo.png.asset.json";
 
 const navigation = [
   { label: "Home", to: "/" },
@@ -23,7 +22,9 @@ export function Brand({ light = false }: { light?: boolean }) {
       aria-label="CapacityLink home"
       className={`inline-flex shrink-0 items-center gap-2.5 font-display ${light ? "rounded-md bg-background px-3 py-2" : ""}`}
     >
-      <img src={logoAsset.url} alt="" width={491} height={539} loading="lazy" className="h-11 w-auto shrink-0" />
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-soft">
+        <Truck size={21} strokeWidth={2.2} />
+      </span>
       <span className="flex flex-col justify-center leading-none">
         <span className="whitespace-nowrap text-[20px] font-extrabold text-navy">
           Capacity<span className="text-primary">Link</span>
