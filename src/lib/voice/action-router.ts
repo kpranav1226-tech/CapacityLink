@@ -1,5 +1,5 @@
 import type { BookingRecord, CargoCategory, Listing, ShipmentRequest, VehicleType } from "@/lib/listings";
-import type { ProfileVehicle, UserProfile } from "@/lib/demo-store";
+import type { NewVehicleInput, ProfileVehicle, UserProfile } from "@/lib/demo-store";
 import { findReverseLoadOpportunities, matchCapacity, type MatchResult } from "@/lib/matching";
 import { detectIntent, detectLanguage, extractEntities } from "./nlu";
 import {
@@ -26,7 +26,7 @@ export type AppActions = {
   shipments: ShipmentRequest[];
   bookings: BookingRecord[];
   profile: UserProfile;
-  addVehicleCapacity: (input: Omit<Listing, "id" | "reliabilityScore" | "corridorTag">) => Listing;
+  addVehicleCapacity: (input: NewVehicleInput) => Listing;
   addShipment: (input: Omit<ShipmentRequest, "id" | "createdAt">) => ShipmentRequest;
   createBooking: (input: {
     listing: Listing;
@@ -834,7 +834,7 @@ export function processAssistantTurn(
     }
 
     const vType: VehicleType = merged.vehicleType ?? "Truck";
-    const payload: Omit<Listing, "id" | "reliabilityScore" | "corridorTag"> = {
+    const payload: Parameters<AppActions["addVehicleCapacity"]>[0] = {
       transporter: merged.transporterName ?? "Demo Transporter (Voice)",
       vehicleNumber: merged.vehicleNumber ?? "AP-03-VOICE-01 (Demo)",
       type: vType,

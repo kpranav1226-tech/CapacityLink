@@ -210,7 +210,7 @@ export function DashboardView() {
         <div className="rounded-lg border border-border bg-card p-6 shadow-soft">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="font-display text-lg font-extrabold text-navy">Corridor Capacity Overview</h2>
+              <h2 className="font-display text-lg font-extrabold text-navy">{t.dashboard.corridorChart}</h2>
               <p className="text-xs text-muted-foreground">Available cargo weight (kg) derived from active demo trips</p>
             </div>
             <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-bold uppercase text-muted-foreground">
@@ -233,9 +233,9 @@ export function DashboardView() {
         <div className="rounded-lg border border-border bg-card p-6 shadow-soft">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-extrabold text-navy">Reverse-Load Matching</h2>
+              <h2 className="font-display text-lg font-extrabold text-navy">{t.dashboard.reverseTitle}</h2>
               <p className="text-xs text-muted-foreground">
-                Search return-leg capacity and shipments after an outbound delivery
+                {t.dashboard.reverseSub}
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-bold text-success">
@@ -245,7 +245,7 @@ export function DashboardView() {
 
           <div className="mt-4 grid grid-cols-2 gap-3">
             <label className="block">
-              <span className="mb-1 block text-[11px] font-bold uppercase text-muted-foreground">Outbound From</span>
+              <span className="mb-1 block text-[11px] font-bold uppercase text-muted-foreground">{t.dashboard.outboundFrom}</span>
               <Input
                 list="dash-cities"
                 value={outboundFrom}
@@ -253,7 +253,7 @@ export function DashboardView() {
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[11px] font-bold uppercase text-muted-foreground">Outbound To</span>
+              <span className="mb-1 block text-[11px] font-bold uppercase text-muted-foreground">{t.dashboard.outboundTo}</span>
               <Input
                 list="dash-cities"
                 value={outboundTo}
@@ -303,7 +303,7 @@ export function DashboardView() {
                     setSelectedBookingId(created.id);
                   }}
                 >
-                  Book Return Load
+                  {t.dashboard.bookReturnLoad}
                 </Button>
               </div>
             ))}
@@ -333,7 +333,7 @@ export function DashboardView() {
       {/* Bookings, Shipment Tracking & QR/OTP Handover */}
       <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
         <div className="rounded-lg border border-border bg-card p-6 shadow-soft">
-          <h2 className="font-display text-lg font-extrabold text-navy">Demo Bookings ({bookings.length})</h2>
+          <h2 className="font-display text-lg font-extrabold text-navy">{t.dashboard.demoBookings} ({bookings.length})</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Select a booking to inspect its tracking timeline, cancel in demo mode, or run QR/OTP handover.
           </p>
@@ -389,7 +389,7 @@ export function DashboardView() {
                           cancelBooking(b.id);
                         }}
                       >
-                        <XCircle size={13} /> Cancel (Demo)
+                        <XCircle size={13} /> {t.dashboard.cancelDemo}
                       </Button>
                     )}
                   </div>
@@ -407,7 +407,7 @@ export function DashboardView() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                 <div>
-                  <p className="text-xs font-bold uppercase text-primary">Demo Shipment Tracking</p>
+                  <p className="text-xs font-bold uppercase text-primary">{t.dashboard.trackingTitle}</p>
                   <h3 className="mt-1 font-display text-lg font-extrabold text-navy">
                     {activeBooking.reference} · {activeBooking.from} → {activeBooking.to}
                   </h3>
@@ -480,10 +480,10 @@ export function DashboardView() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-primary">
-                      <QrCode size={14} /> QR / OTP Handover Demonstration
+                      <QrCode size={14} /> {t.dashboard.qrOtpTitle}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Demo verification workflow only — simulates pickup and delivery OTP confirmation.
+                      {t.dashboard.qrOtpDesc}
                     </p>
                   </div>
                   <DemoQrMatrix seed={`${activeBooking.reference}-${activeBooking.status}`} />
@@ -494,9 +494,9 @@ export function DashboardView() {
                     {/* Pickup OTP */}
                     <div className="rounded-md border border-border bg-background p-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-navy">1. Pickup Handover</span>
+                        <span className="text-xs font-bold text-navy">{t.dashboard.pickupHandover}</span>
                         {activeBooking.pickupVerified ? (
-                          <span className="text-[11px] font-bold text-success">Verified</span>
+                          <span className="text-[11px] font-bold text-success">{t.dashboard.verified}</span>
                         ) : (
                           <Button
                             type="button"
@@ -508,7 +508,7 @@ export function DashboardView() {
                               setOtpFeedback(`Generated Demo Pickup OTP: ${code}`);
                             }}
                           >
-                            <KeyRound size={12} /> Generate Code
+                            <KeyRound size={12} /> {t.dashboard.generateCode}
                           </Button>
                         )}
                       </div>
@@ -535,7 +535,7 @@ export function DashboardView() {
                               if (res.ok) setPickupCodeInput("");
                             }}
                           >
-                            Confirm
+                            {t.dashboard.confirm}
                           </Button>
                         </div>
                       )}
@@ -544,9 +544,9 @@ export function DashboardView() {
                     {/* Delivery OTP */}
                     <div className="rounded-md border border-border bg-background p-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-navy">2. Delivery Handover</span>
+                        <span className="text-xs font-bold text-navy">{t.dashboard.deliveryHandover}</span>
                         {activeBooking.deliveryVerified ? (
-                          <span className="text-[11px] font-bold text-success">Verified</span>
+                          <span className="text-[11px] font-bold text-success">{t.dashboard.verified}</span>
                         ) : (
                           <Button
                             type="button"
@@ -558,7 +558,7 @@ export function DashboardView() {
                               setOtpFeedback(`Generated Demo Delivery OTP: ${code}`);
                             }}
                           >
-                            <KeyRound size={12} /> Generate Code
+                            <KeyRound size={12} /> {t.dashboard.generateCode}
                           </Button>
                         )}
                       </div>
@@ -585,7 +585,7 @@ export function DashboardView() {
                               if (res.ok) setDeliveryCodeInput("");
                             }}
                           >
-                            Confirm
+                            {t.dashboard.confirm}
                           </Button>
                         </div>
                       )}

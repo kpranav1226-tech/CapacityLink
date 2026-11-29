@@ -21,7 +21,7 @@ function deduplicateVehicles(list: Listing[]): Listing[] {
   });
 }
 
-type NewVehicleInput = Omit<
+export type NewVehicleInput = Omit<
   Listing,
   | "id"
   | "reliabilityScore"

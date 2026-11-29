@@ -140,7 +140,7 @@ export function CapacityExplorer({
           <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_40px_1fr_1fr]">
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <MapPin size={14} /> Pickup Location
+                <MapPin size={14} /> {t.findCapacity.pickup}
               </span>
               <Input
                 list="capacitylink-cities"
@@ -167,7 +167,7 @@ export function CapacityExplorer({
 
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <MapPin size={14} /> Destination
+                <MapPin size={14} /> {t.findCapacity.destination}
               </span>
               <Input
                 list="capacitylink-cities"
@@ -183,7 +183,7 @@ export function CapacityExplorer({
 
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <CalendarDays size={14} /> Pickup Date
+                <CalendarDays size={14} /> {t.findCapacity.pickupDate}
               </span>
               <Input
                 type="date"
@@ -206,7 +206,7 @@ export function CapacityExplorer({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <Package size={14} /> Cargo Type
+                <Package size={14} /> {t.findCapacity.cargoType}
               </span>
               <select
                 value={cargoCategory}
@@ -223,7 +223,7 @@ export function CapacityExplorer({
 
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <Weight size={14} /> Weight (kg)
+                <Weight size={14} /> {t.findCapacity.weightKg}
               </span>
               <Input
                 type="number"
@@ -237,7 +237,7 @@ export function CapacityExplorer({
 
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <Box size={14} /> Volume (m³)
+                <Box size={14} /> {t.findCapacity.volumeM3}
               </span>
               <Input
                 type="number"
@@ -252,7 +252,7 @@ export function CapacityExplorer({
 
             <label className="block">
               <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-                <Info size={14} /> Special Requirements
+                <Info size={14} /> {t.findCapacity.specialReq}
               </span>
               <Input
                 value={specialRequirements}
@@ -264,13 +264,13 @@ export function CapacityExplorer({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block">
-              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">Vehicle Category</span>
+              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">{t.findCapacity.vehicleCategory}</span>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value as VehicleCategory | "All")}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               >
-                <option value="All">All Categories (30 Demo Vehicles)</option>
+                <option value="All">{t.findCapacity.allCategories}</option>
                 <option value="Mini Truck">Mini Truck</option>
                 <option value="Pickup">Pickup</option>
                 <option value="Light/Medium Truck">Light/Medium Truck</option>
@@ -279,13 +279,13 @@ export function CapacityExplorer({
               </select>
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">Cargo Compatibility</span>
+              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">{t.findCapacity.cargoCompatibility}</span>
               <select
                 value={compatFilter}
                 onChange={(e) => setCompatFilter(e.target.value)}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               >
-                <option value="All">All Compatible Cargo</option>
+                <option value="All">{t.findCapacity.allCargo}</option>
                 <option value="Agricultural">Agricultural / Produce</option>
                 <option value="Textile">Textile Goods</option>
                 <option value="Temperature">Refrigerated / Food</option>
@@ -294,22 +294,22 @@ export function CapacityExplorer({
               </select>
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">Sort Results</span>
+              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">{t.findCapacity.sortResults}</span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as "score" | "price" | "capacity")}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               >
-                <option value="score">Best Match Score</option>
-                <option value="price">Lowest Illustrative Price</option>
-                <option value="capacity">Highest Available Capacity</option>
+                <option value="score">{t.findCapacity.bestMatch}</option>
+                <option value="price">{t.findCapacity.lowestPrice}</option>
+                <option value="capacity">{t.findCapacity.highestCapacity}</option>
               </select>
             </label>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span>Quick corridors:</span>
+              <span>{t.findCapacity.quickCorridors}</span>
               {(
                 [
                   ["Chittoor", "Bengaluru"],
@@ -338,10 +338,10 @@ export function CapacityExplorer({
                 variant="outline"
                 onClick={() => setShowAllRoutes((prev) => !prev)}
               >
-                {showAllRoutes ? "Filter by Route" : "Browse All Compatible Vehicles"}
+                {showAllRoutes ? t.findCapacity.filterByRoute : t.findCapacity.browseAll}
               </Button>
               <Button type="submit">
-                <Search size={15} /> Search Matches
+                <Search size={15} /> {t.findCapacity.searchMatches}
               </Button>
             </div>
           </div>
@@ -377,7 +377,7 @@ export function CapacityExplorer({
       <div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-lg font-bold text-navy">
-            {matches.length} Compatible Vehicle{matches.length === 1 ? "" : "s"} Found
+            {formatNumber(matches.length)} {t.findCapacity.matchesFound}
           </h3>
           <p className="text-xs text-muted-foreground">
             Sorted by deterministic match score (route, capacity fit, schedule, reliability).
@@ -478,7 +478,7 @@ export function CapacityExplorer({
                       </div>
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={() => setDetailTarget(listing)}>
-                          Details
+                          {t.findCapacity.detailsBtn}
                         </Button>
                         <Button size="sm" onClick={() => setBookingTarget(match)}>
                           {t.findCapacity.bookCapacity} <ArrowRight size={15} />

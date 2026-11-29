@@ -139,11 +139,12 @@ export function ProfilePage() {
 }
 
 export function ProcessPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="How it Works"
-      title="One route. More possibilities."
-      intro="From deterministic capacity matching to reverse-load discovery and QR/OTP handover, CapacityLink makes better use of every trip."
+      label={t.pages.howEyebrow}
+      title={t.pages.howTitle}
+      intro={t.pages.howIntro}
     >
       <HowItWorks />
       <ReverseMatching />
@@ -170,6 +171,7 @@ export function ProcessPage() {
 }
 
 export function BusinessPage() {
+  const { t } = useI18n();
   const segments = [
     { icon: Store, title: "SMEs & Retailers", copy: "Move 50–500 kg stock replenishments between tier-2 towns and metro hubs without paying for a full truck." },
     { icon: Package, title: "Wholesalers & Distributors", copy: "Consolidate recurring corridor dispatches on Chittoor–Bengaluru, Tirupati–Chennai, and Mumbai–Pune." },
@@ -179,9 +181,9 @@ export function BusinessPage() {
 
   return (
     <InnerLayout
-      label="For Businesses"
-      title="Flexible part-load logistics for growing Indian businesses."
-      intro="Built for SMEs, wholesalers, manufacturers, and D2C brands that need reliable intercity capacity without full-truckload minimums."
+      label={t.pages.bizEyebrow}
+      title={t.pages.bizTitle}
+      intro={t.pages.bizIntro}
     >
       <section className="mx-auto max-w-[1320px] px-5 py-14 lg:px-10">
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -234,11 +236,12 @@ export function BusinessPage() {
 }
 
 export function PricingPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="Pricing"
-      title="Clear routes. Clear expectations."
-      intro="This prototype uses indicative example rates to show how shared capacity could be compared. No real purchases or payments are active."
+      label={t.pages.pricingEyebrow}
+      title={t.pages.pricingTitle}
+      intro={t.pages.pricingIntro}
     >
       <section className="mx-auto max-w-[1320px] px-5 py-16 lg:px-10">
         <div className="grid gap-5 md:grid-cols-3">
@@ -267,11 +270,12 @@ export function PricingPage() {
 }
 
 export function AboutPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="About CapacityLink"
-      title="Less empty space. More opportunity."
-      intro="CapacityLink is a logistics marketplace prototype built around a simple belief: a vehicle already on the road should make the most of its journey."
+      label={t.pages.aboutEyebrow}
+      title={t.pages.aboutTitle}
+      intro={t.pages.aboutIntro}
     >
       <section className="mx-auto grid max-w-[1320px] gap-12 px-5 py-16 md:grid-cols-[1fr_1fr] lg:px-10">
         <div>
