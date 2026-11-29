@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { INDIAN_CITIES, type BookingRecord, type ShipmentStatus } from "@/lib/listings";
 import { findReverseLoadOpportunities } from "@/lib/matching";
 import { useDemoStore } from "@/lib/demo-store";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const STATUS_STEPS: ShipmentStatus[] = [
   "Booking requested",
@@ -73,6 +74,7 @@ function DemoQrMatrix({ seed }: { seed: string }) {
 }
 
 export function DashboardView() {
+  const { t, formatNumber, formatCurrency } = useI18n();
   const {
     vehicles,
     shipments,
@@ -148,13 +150,16 @@ export function DashboardView() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link to="/find-capacity">Find Capacity</Link>
+            <Link to="/find-capacity">{t.nav.findCapacity}</Link>
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link to="/list-capacity">List Vehicle</Link>
+            <Link to="/list-capacity">{t.nav.listCapacity}</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/settings">{t.nav.settings}</Link>
           </Button>
           <Button variant="ghost" size="sm" onClick={resetDemoData}>
-            <RefreshCw size={14} /> Reset Demo Data
+            <RefreshCw size={14} /> {t.dashboard.resetDemo}
           </Button>
         </div>
       </div>
@@ -163,26 +168,26 @@ export function DashboardView() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
-            label: "Active Shipments (Demo)",
-            value: String(stats.activeShipments),
+            label: t.dashboard.activeShipments,
+            value: formatNumber(stats.activeShipments),
             sub: "Posted shipment requests",
             icon: Package,
           },
           {
-            label: "Available Capacity",
-            value: `${stats.totalAvailableKg.toLocaleString("en-IN")} kg`,
-            sub: `Across ${stats.availableTrips} listed vehicle trips`,
+            label: t.dashboard.availableCapacity,
+            value: `${formatNumber(stats.totalAvailableKg)} kg`,
+            sub: `Across ${formatNumber(stats.availableTrips)} listed vehicle trips`,
             icon: Truck,
           },
           {
-            label: "Active Bookings",
-            value: String(stats.activeBookings),
-            sub: `${stats.totalBookings} total demo bookings`,
+            label: t.dashboard.activeBookings,
+            value: formatNumber(stats.activeBookings),
+            sub: `${formatNumber(stats.totalBookings)} total demo bookings`,
             icon: Clock3,
           },
           {
-            label: "Completed Deliveries",
-            value: String(stats.completedDeliveries),
+            label: t.dashboard.completedDeliveries,
+            value: formatNumber(stats.completedDeliveries),
             sub: "Confirmed via demo handover",
             icon: CheckCircle2,
           },

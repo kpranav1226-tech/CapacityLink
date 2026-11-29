@@ -13,6 +13,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { DemoProvider } from "@/lib/demo-store";
+import { I18nProvider } from "@/lib/i18n/I18nProvider";
 
 function NotFoundComponent() {
   return (
@@ -117,11 +118,13 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <DemoProvider>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Outlet />
-        <VoiceAssistant />
-      </DemoProvider>
+      <I18nProvider>
+        <DemoProvider>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+          <VoiceAssistant />
+        </DemoProvider>
+      </I18nProvider>
     </QueryClientProvider>
   );
 }

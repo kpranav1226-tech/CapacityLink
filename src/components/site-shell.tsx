@@ -4,16 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-
-const navigation = [
-  { label: "Home", to: "/" },
-  { label: "Find Capacity", to: "/find-capacity" },
-  { label: "List Capacity", to: "/list-capacity" },
-  { label: "Ship a Parcel", to: "/ship-a-parcel" },
-  { label: "Dashboard", to: "/dashboard" },
-  { label: "How it Works", to: "/how-it-works" },
-  { label: "For Businesses", to: "/for-businesses" },
-] as const;
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export function Brand({ light = false }: { light?: boolean }) {
   return (
@@ -32,11 +23,22 @@ export function Brand({ light = false }: { light?: boolean }) {
 }
 
 export function SiteHeader() {
+  const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [modal, setModal] = useState<"search" | "login" | "signup" | null>(null);
   const [notice, setNotice] = useState(false);
   const [search, setSearch] = useState("");
   const location = useLocation();
+
+  const navigation = [
+    { label: t.nav.home, to: "/" },
+    { label: t.nav.findCapacity, to: "/find-capacity" },
+    { label: t.nav.listCapacity, to: "/list-capacity" },
+    { label: t.nav.shipParcel, to: "/ship-a-parcel" },
+    { label: t.nav.dashboard, to: "/dashboard" },
+    { label: t.nav.howItWorks, to: "/how-it-works" },
+    { label: t.nav.forBusinesses, to: "/for-businesses" },
+  ] as const;
 
   const demoRoutes = [
     "Chittoor → Bengaluru",
@@ -67,13 +69,13 @@ export function SiteHeader() {
           </nav>
           <div className="hidden shrink-0 items-center gap-2.5 md:flex">
             <span className="hidden rounded-full border border-border bg-sky-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary 2xl:inline-flex">
-              Demo Prototype
+              {t.nav.demoPrototype}
             </span>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Search routes"
-              title="Search routes"
+              aria-label={t.nav.searchRoutes}
+              title={t.nav.searchRoutes}
               onClick={() => {
                 setNotice(false);
                 setModal("search");
@@ -89,11 +91,11 @@ export function SiteHeader() {
                 setModal("login");
               }}
             >
-              Log in
+              {t.nav.login}
             </Button>
             <Button asChild className="h-10 px-4 font-semibold">
               <Link to="/dashboard">
-                Dashboard <ArrowRight size={15} />
+                {t.nav.dashboard} <ArrowRight size={15} />
               </Link>
             </Button>
           </div>
@@ -209,6 +211,7 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
+  const { t } = useI18n();
   return (
     <footer className="bg-navy text-hero-foreground">
       <div className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
@@ -216,33 +219,34 @@ export function SiteFooter() {
           <div>
             <Brand light />
             <p className="mt-4 max-w-xs text-sm leading-6 text-hero-foreground/65">
-              Smarter Logistics for a Greener India. Connecting part-load shipments with unused cargo capacity on existing routes.
+              {t.footer.tagline}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-10 text-sm sm:grid-cols-3 sm:gap-14">
             <div>
-              <p className="mb-4 font-bold">Marketplace</p>
+              <p className="mb-4 font-bold">{t.footer.marketplace}</p>
               <div className="flex flex-col gap-3 text-hero-foreground/65">
-                <Link to="/find-capacity" className="hover:text-hero-foreground">Find Capacity</Link>
-                <Link to="/list-capacity" className="hover:text-hero-foreground">List Vehicle Capacity</Link>
-                <Link to="/ship-a-parcel" className="hover:text-hero-foreground">Ship a Parcel</Link>
-                <Link to="/dashboard" className="hover:text-hero-foreground">Dashboard & Tracking</Link>
+                <Link to="/find-capacity" className="hover:text-hero-foreground">{t.nav.findCapacity}</Link>
+                <Link to="/list-capacity" className="hover:text-hero-foreground">{t.footer.listVehicle}</Link>
+                <Link to="/ship-a-parcel" className="hover:text-hero-foreground">{t.nav.shipParcel}</Link>
+                <Link to="/dashboard" className="hover:text-hero-foreground">{t.footer.dashboardTracking}</Link>
               </div>
             </div>
             <div>
-              <p className="mb-4 font-bold">Platform</p>
+              <p className="mb-4 font-bold">{t.footer.platform}</p>
               <div className="flex flex-col gap-3 text-hero-foreground/65">
-                <Link to="/how-it-works" className="hover:text-hero-foreground">How it Works</Link>
-                <Link to="/for-businesses" className="hover:text-hero-foreground">For Businesses</Link>
-                <Link to="/pricing" className="hover:text-hero-foreground">Pricing</Link>
-                <Link to="/about" className="hover:text-hero-foreground">About</Link>
+                <Link to="/how-it-works" className="hover:text-hero-foreground">{t.nav.howItWorks}</Link>
+                <Link to="/for-businesses" className="hover:text-hero-foreground">{t.nav.forBusinesses}</Link>
+                <Link to="/pricing" className="hover:text-hero-foreground">{t.footer.pricing}</Link>
+                <Link to="/about" className="hover:text-hero-foreground">{t.footer.about}</Link>
+                <Link to="/settings" className="hover:text-hero-foreground">{t.nav.settings}</Link>
               </div>
             </div>
           </div>
         </div>
         <div className="flex flex-col justify-between gap-2 pt-6 text-xs text-hero-foreground/50 sm:flex-row">
-          <span>© 2026 CapacityLink. Hackathon prototype — Chittoor–Bengaluru pilot concept.</span>
-          <span>Demo data only. Not an active commercial freight operator.</span>
+          <span>{t.footer.copyright}</span>
+          <span>{t.footer.disclaimer}</span>
         </div>
       </div>
     </footer>

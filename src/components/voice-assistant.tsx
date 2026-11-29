@@ -2,14 +2,11 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   CheckCircle2,
-  Globe,
   LoaderCircle,
   Mic,
   MicOff,
   Package,
-  RotateCcw,
   Send,
-  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
@@ -18,10 +15,11 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDemoStore } from "@/lib/demo-store";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 import { createInitialContext, processAssistantTurn } from "@/lib/voice/action-router";
 import { selectBestFemaleVoice } from "@/lib/voice/speech-voices";
 import {
@@ -32,8 +30,6 @@ import {
   type ConversationContext,
   type SupportedLanguage,
 } from "@/lib/voice/types";
-
-const PREFS_STORAGE_KEY = "capacitylink.voice.prefs.v1";
 
 type RecognitionResult = { transcript: string; isFinal?: boolean };
 type RecognitionEvent = { results: ArrayLike<ArrayLike<RecognitionResult>> };
@@ -57,85 +53,51 @@ const WELCOME_MSG: AssistantMessage = {
   id: "welcome",
   sender: "assistant",
   language: "en",
-  text: "Hi! I'm the CapacityLink Multilingual Voice AI. Ask in English, Telugu, Hindi, Tamil, Kannada, Malayalam, or mixed language — e.g. \"Find a truck from Chittoor to Bengaluru tomorrow\" or \"చిత్తూరు నుంచి బెంగళూరుకు రేపు సరుకు పంపాలి\".",
+  text: "Hi! I'm your CapacityLink Voice AI assistant. Ask to find cargo capacity, post a shipment, check reverse loads, track a booking, or say \"Change the website language to Telugu\".",
   timestamp: "Demo",
-};
-
-const STATE_BADGE: Record<AssistantState, { label: string; className: string }> = {
-  IDLE: { label: "Ready", className: "bg-muted text-muted-foreground" },
-  LISTENING: { label: "Listening…", className: "bg-success-soft text-success" },
-  PROCESSING: { label: "Processing…", className: "bg-sky-soft text-primary" },
-  SPEAKING: { label: "Speaking…", className: "bg-primary/15 text-primary" },
-  CONFIRMATION_REQUIRED: { label: "Confirm Action", className: "bg-amber-soft text-amber" },
-  ERROR: { label: "Mic Error", className: "bg-destructive/15 text-destructive" },
 };
 
 export function VoiceAssistant() {
   const navigate = useNavigate();
   const store = useDemoStore();
+  const i18n = useI18n();
 
   const [open, setOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [state, setState] = useState<AssistantState>("IDLE");
   const [speechAvailable, setSpeechAvailable] = useState(false);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
   const [error, setError] = useState("");
   const [liveTranscript, setLiveTranscript] = useState("");
   const [input, setInput] = useState("");
-  const [ctx, setCtx] = useState<ConversationContext>(createInitialContext);
+  const [ctx, setCtx] = useState<ConversationContext>(() => ({
+    ...createInitialContext(),
+    language: i18n.voiceLanguage,
+    preferredLanguage: i18n.autoDetectLanguage ? "auto" : i18n.voiceLanguage,
+    speechRate: i18n.speechRate,
+  }));
   const [messages, setMessages] = useState<AssistantMessage[]>([WELCOME_MSG]);
 
   const recognitionRef = useRef<BrowserRecognition | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
 
-  const voiceInfo = useMemo(() => selectBestFemaleVoice(voices, ctx.language), [voices, ctx.language]);
+  // Keep assistant synchronized with Settings → Language & Voice
+  useEffect(() => {
+    setCtx((prev) => ({
+      ...prev,
+      language: i18n.voiceLanguage,
+      preferredLanguage: i18n.autoDetectLanguage ? "auto" : i18n.voiceLanguage,
+      speechRate: i18n.speechRate,
+    }));
+  }, [i18n.voiceLanguage, i18n.autoDetectLanguage, i18n.speechRate]);
 
   useEffect(() => {
     const w = window as SpeechRecognitionWindow;
     setSpeechAvailable(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition));
-
-    try {
-      const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { preferredLanguage?: SupportedLanguage | "auto"; speechRate?: number };
-        setCtx((prev) => ({
-          ...prev,
-          preferredLanguage: parsed.preferredLanguage ?? "auto",
-          language: parsed.preferredLanguage && parsed.preferredLanguage !== "auto" ? parsed.preferredLanguage : prev.language,
-          speechRate: typeof parsed.speechRate === "number" ? parsed.speechRate : 1.0,
-        }));
-      }
-    } catch {
-      // Ignore malformed prefs
-    }
-
-    if ("speechSynthesis" in window) {
-      const loadVoices = () => setVoices(window.speechSynthesis.getVoices());
-      loadVoices();
-      window.speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
-      return () => {
-        window.speechSynthesis.removeEventListener?.("voiceschanged", loadVoices);
-        recognitionRef.current?.stop();
-        window.speechSynthesis.cancel();
-      };
-    }
-
     return () => {
       recognitionRef.current?.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        PREFS_STORAGE_KEY,
-        JSON.stringify({ preferredLanguage: ctx.preferredLanguage, speechRate: ctx.speechRate }),
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }, [ctx.preferredLanguage, ctx.speechRate]);
 
   useEffect(() => {
     if (!open || !conversationRef.current) return;
@@ -156,11 +118,13 @@ export function VoiceAssistant() {
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    const chosen = selectBestFemaleVoice(window.speechSynthesis.getVoices(), lang);
-    if (chosen.voice) utterance.voice = chosen.voice;
+    if (i18n.preferFemaleVoice) {
+      const chosen = selectBestFemaleVoice(window.speechSynthesis.getVoices(), lang);
+      if (chosen.voice) utterance.voice = chosen.voice;
+    }
     utterance.lang = LANGUAGE_LABELS[lang].bcp47;
     utterance.rate = rate;
-    utterance.pitch = 1.05;
+    utterance.pitch = i18n.preferFemaleVoice ? 1.05 : 1.0;
     utterance.onstart = () => setState("SPEAKING");
     utterance.onend = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
     utterance.onerror = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
@@ -194,6 +158,15 @@ export function VoiceAssistant() {
       updateBookingDate: store.updateBookingDate,
       navigateTo: (path) => void navigate({ to: path }),
     });
+
+    // Global website language update when user switches language via voice command
+    if (outcome.intent === "CHANGE_LANGUAGE" || outcome.intent === "SET_VOICE_LANGUAGE") {
+      const newLang = outcome.nextContext.language;
+      i18n.setInterfaceLanguage(newLang);
+      i18n.setVoiceLanguage(newLang);
+    } else if (outcome.intent === "SLOWER_SPEECH") {
+      i18n.setSpeechRate(outcome.nextContext.speechRate);
+    }
 
     const updatedCtx: ConversationContext = {
       ...outcome.nextContext,
@@ -235,7 +208,7 @@ export function VoiceAssistant() {
     recognitionRef.current?.stop();
 
     const recognition = new SpeechRec();
-    recognition.lang = LANGUAGE_LABELS[ctx.preferredLanguage === "auto" ? ctx.language : ctx.preferredLanguage].bcp47;
+    recognition.lang = LANGUAGE_LABELS[i18n.voiceLanguage].bcp47;
     recognition.continuous = false;
     recognition.interimResults = true;
 
@@ -295,11 +268,25 @@ export function VoiceAssistant() {
 
   const clearConversation = () => {
     stopSpeaking();
-    setCtx(createInitialContext());
+    setCtx({
+      ...createInitialContext(),
+      language: i18n.voiceLanguage,
+      preferredLanguage: i18n.autoDetectLanguage ? "auto" : i18n.voiceLanguage,
+      speechRate: i18n.speechRate,
+    });
     setMessages([WELCOME_MSG]);
     setError("");
     setLiveTranscript("");
     setState("IDLE");
+  };
+
+  const stateBadges: Record<AssistantState, { label: string; className: string }> = {
+    IDLE: { label: i18n.t.assistant.ready, className: "bg-muted text-muted-foreground" },
+    LISTENING: { label: i18n.t.assistant.listening, className: "bg-success-soft text-success" },
+    PROCESSING: { label: i18n.t.assistant.processing, className: "bg-sky-soft text-primary" },
+    SPEAKING: { label: i18n.t.assistant.speaking, className: "bg-primary/15 text-primary" },
+    CONFIRMATION_REQUIRED: { label: i18n.t.assistant.confirmAction, className: "bg-amber-soft text-amber" },
+    ERROR: { label: i18n.t.assistant.micError, className: "bg-destructive/15 text-destructive" },
   };
 
   const renderCard = (card: AssistantCard) => {
@@ -320,7 +307,7 @@ export function VoiceAssistant() {
               </p>
               <div className="mt-1.5 flex items-center justify-between gap-2">
                 <span className="font-semibold text-navy">
-                  {m.listing.capacityKg} kg free · Est. ₹{m.estimatedCostInr.toLocaleString("en-IN")}
+                  {m.listing.capacityKg} kg free · Est. {i18n.formatCurrency(m.estimatedCostInr)}
                 </span>
                 <Button
                   type="button"
@@ -346,7 +333,7 @@ export function VoiceAssistant() {
           {card.vehicles.map((v) => (
             <div key={v.id} className="border-t border-border pt-1.5 text-[11px]">
               <span className="font-semibold text-navy">{v.transporter}</span> ({v.type}) · {v.capacityKg} kg free ·{" "}
-              {v.date} · ₹{v.ratePerKg}/kg
+              {v.date} · {i18n.formatCurrency(v.ratePerKg)}/kg
             </div>
           ))}
           {card.shipments.map((s) => (
@@ -361,14 +348,14 @@ export function VoiceAssistant() {
     if (card.type === "confirmation") {
       return (
         <div className="mt-2 rounded-md border border-amber/40 bg-amber-soft/60 p-3 text-xs">
-          <p className="font-bold text-navy">Confirmation Required</p>
+          <p className="font-bold text-navy">{i18n.t.assistant.confirmAction}</p>
           <p className="mt-1 text-foreground/85">{card.confirmation.summary}</p>
           <div className="mt-2.5 flex gap-2">
             <Button type="button" size="sm" className="h-7 px-3 text-xs" onClick={() => runTurn("yes")}>
-              Confirm
+              {i18n.t.assistant.confirmBtn}
             </Button>
             <Button type="button" size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => runTurn("no")}>
-              Cancel
+              {i18n.t.assistant.cancelBtn}
             </Button>
           </div>
         </div>
@@ -393,7 +380,7 @@ export function VoiceAssistant() {
             className="mt-2 h-7 text-[11px]"
             onClick={() => void navigate({ to: "/dashboard" })}
           >
-            Open Dashboard <ArrowRight size={12} />
+            {i18n.t.nav.dashboard} <ArrowRight size={12} />
           </Button>
         </div>
       );
@@ -439,7 +426,8 @@ export function VoiceAssistant() {
             <Truck size={13} className="text-primary" /> Listed {card.listing.id}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            {card.listing.from} → {card.listing.to} · {card.listing.capacityKg} kg free · ₹{card.listing.ratePerKg}/kg
+            {card.listing.from} → {card.listing.to} · {card.listing.capacityKg} kg free ·{" "}
+            {i18n.formatCurrency(card.listing.ratePerKg)}/kg
           </p>
         </div>
       );
@@ -448,26 +436,24 @@ export function VoiceAssistant() {
     return null;
   };
 
-  const badge = STATE_BADGE[state];
+  const badge = stateBadges[state];
 
   return (
     <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 sm:bottom-6 sm:right-6">
       {open && (
         <section
-          aria-label="CapacityLink Multilingual Voice Assistant"
-          className="flex max-h-[82vh] w-[min(94vw,410px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-panel"
+          aria-label="CapacityLink Voice Assistant"
+          className="flex max-h-[80vh] w-[min(94vw,410px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-panel"
         >
-          {/* Header */}
+          {/* Header — clean, no language selector */}
           <div className="flex items-center justify-between gap-2 border-b border-border bg-navy px-4 py-3 text-hero-foreground">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
                 <Sparkles size={15} />
               </span>
               <div>
-                <p className="font-display text-sm font-bold leading-none">CapacityLink Voice AI</p>
-                <p className="mt-1 text-[10px] text-hero-foreground/70">
-                  Multilingual · Demo Mode · {LANGUAGE_LABELS[ctx.language].native}
-                </p>
+                <p className="font-display text-sm font-bold leading-none">{i18n.t.assistant.title}</p>
+                <p className="mt-1 text-[10px] text-hero-foreground/70">{i18n.t.assistant.subtitle}</p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -506,17 +492,6 @@ export function VoiceAssistant() {
                 size="icon"
                 variant="ghost"
                 className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
-                aria-label="Voice and language settings"
-                title="Voice and language settings"
-                onClick={() => setSettingsOpen((prev) => !prev)}
-              >
-                <SlidersHorizontal size={14} />
-              </Button>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
                 aria-label="Clear conversation"
                 title="Clear conversation"
                 onClick={clearConversation}
@@ -536,116 +511,6 @@ export function VoiceAssistant() {
             </div>
           </div>
 
-          {/* Language bar */}
-          <div className="flex items-center justify-between gap-2 border-b border-border bg-panel px-3 py-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
-              <Globe size={12} /> Language:
-            </span>
-            <select
-              aria-label="Assistant language"
-              value={ctx.preferredLanguage}
-              onChange={(e) => {
-                const val = e.target.value as SupportedLanguage | "auto";
-                setCtx((prev) => ({
-                  ...prev,
-                  preferredLanguage: val,
-                  language: val === "auto" ? prev.language : val,
-                }));
-              }}
-              className="rounded border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-navy"
-            >
-              <option value="auto">Auto-detect (EN/TE/HI/TA/KN/ML/MR)</option>
-              {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((code) => (
-                <option key={code} value={code}>
-                  {LANGUAGE_LABELS[code].name} ({LANGUAGE_LABELS[code].native})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Voice & Language Settings Panel */}
-          {settingsOpen && (
-            <div className="space-y-2.5 border-b border-border bg-sky-soft/60 px-3.5 py-3 text-[11px]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-navy">Voice & Language Settings</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCtx((prev) => ({ ...prev, preferredLanguage: "auto", language: "en", speechRate: 1.0 }));
-                  }}
-                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                >
-                  <RotateCcw size={11} /> Reset
-                </button>
-              </div>
-              <div className="rounded border border-border bg-background p-2">
-                <p className="font-semibold text-navy">
-                  Voice: {voiceInfo.voiceName}
-                </p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">
-                  {voiceInfo.isFemale
-                    ? "Female voice active for this language."
-                    : voiceInfo.note ?? "Browser default voice active."}
-                </p>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    {[
-                      { label: "Slow", rate: 0.82 },
-                      { label: "Normal", rate: 1.0 },
-                      { label: "Fast", rate: 1.15 },
-                    ].map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() => setCtx((prev) => ({ ...prev, speechRate: opt.rate }))}
-                        className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
-                          Math.abs(ctx.speechRate - opt.rate) < 0.05
-                            ? "border-primary bg-sky-soft text-primary"
-                            : "border-border bg-background text-muted-foreground"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-6 px-2 text-[10px]"
-                    onClick={() => {
-                      const sample =
-                        ctx.language === "te"
-                          ? "నమస్కారం, నేను Capacity Link వాయిస్ అసిస్టెంట్."
-                          : ctx.language === "hi"
-                            ? "नमस्ते, मैं Capacity Link की वॉयस असिस्टेंट हूँ।"
-                            : "Hello, I am your CapacityLink voice assistant.";
-                      speak(sample, ctx.language, ctx.speechRate, Boolean(ctx.pendingConfirmation));
-                    }}
-                  >
-                    Preview Voice
-                  </Button>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setCtx((prev) => ({ ...prev, preferredLanguage: code, language: code }))}
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                      ctx.language === code
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-background text-navy"
-                    }`}
-                  >
-                    {LANGUAGE_LABELS[code].native}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* Conversation */}
           <div ref={conversationRef} className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
             {messages.map((m) => (
@@ -661,7 +526,7 @@ export function VoiceAssistant() {
                   {m.card && renderCard(m.card)}
                 </div>
                 <span className="mt-0.5 px-1 text-[10px] text-muted-foreground">
-                  {m.sender === "user" ? "You" : "CapacityLink AI"} · {LANGUAGE_LABELS[m.language].name}
+                  {m.sender === "user" ? "You" : i18n.t.assistant.title} · {LANGUAGE_LABELS[m.language].name}
                 </span>
               </div>
             ))}
@@ -683,7 +548,6 @@ export function VoiceAssistant() {
               "Find a truck from Chittoor to Bengaluru tomorrow",
               "Find return cargo",
               "What is the status of my booking?",
-              "చిత్తూరు నుంచి బెంగళూరుకు రేపు సరుకు పంపాలి",
             ].map((sample) => (
               <button
                 key={sample}
@@ -703,7 +567,7 @@ export function VoiceAssistant() {
               size="icon"
               variant={state === "LISTENING" ? "destructive" : "outline"}
               aria-label={state === "LISTENING" ? "Stop listening" : "Start voice input"}
-              title={speechAvailable ? "Speak in English, Telugu, Hindi, Tamil, Kannada, Malayalam, or Marathi" : "Speech recognition unavailable in this browser"}
+              title={speechAvailable ? "Start voice input" : "Speech recognition unavailable in this browser"}
               onClick={state === "LISTENING" ? stopListening : startListening}
               className="shrink-0"
             >
@@ -712,7 +576,7 @@ export function VoiceAssistant() {
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Speak or type in any supported language..."
+              placeholder={i18n.t.assistant.inputPlaceholder}
               aria-label="Voice or text command"
               className="h-9 text-xs"
             />
@@ -731,7 +595,7 @@ export function VoiceAssistant() {
         className={`voice-orb h-13 gap-2 rounded-full px-5 shadow-panel ${state === "LISTENING" ? "voice-orb-listening" : ""}`}
       >
         <Mic size={18} />
-        <span className="font-display text-xs font-bold sm:text-sm">Voice AI</span>
+        <span className="font-display text-xs font-bold sm:text-sm">{i18n.t.assistant.openLabel}</span>
       </Button>
     </div>
   );

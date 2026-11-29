@@ -17,6 +17,7 @@ import { Route as ForBusinessesRouteImport } from './routes/for-businesses'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as ListCapacityRouteImport } from './routes/list-capacity'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ShipAParcelRouteImport } from './routes/ship-a-parcel'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 
@@ -60,6 +61,11 @@ const PricingRoute = PricingRouteImport.update({
   path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShipAParcelRoute = ShipAParcelRouteImport.update({
   id: '/ship-a-parcel',
   path: '/ship-a-parcel',
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/how-it-works': typeof HowItWorksRoute
   '/list-capacity': typeof ListCapacityRoute
   '/pricing': typeof PricingRoute
+  '/settings': typeof SettingsRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
 }
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/how-it-works': typeof HowItWorksRoute
   '/list-capacity': typeof ListCapacityRoute
   '/pricing': typeof PricingRoute
+  '/settings': typeof SettingsRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
 }
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/how-it-works': typeof HowItWorksRoute
   '/list-capacity': typeof ListCapacityRoute
   '/pricing': typeof PricingRoute
+  '/settings': typeof SettingsRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
 }
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
     | '/how-it-works'
     | '/list-capacity'
     | '/pricing'
+    | '/settings'
     | '/ship-a-parcel'
     | '/sitemap.xml'
   fileRoutesByTo: FileRoutesByTo
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/how-it-works'
     | '/list-capacity'
     | '/pricing'
+    | '/settings'
     | '/ship-a-parcel'
     | '/sitemap.xml'
   id:
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '/how-it-works'
     | '/list-capacity'
     | '/pricing'
+    | '/settings'
     | '/ship-a-parcel'
     | '/sitemap.xml'
   fileRoutesById: FileRoutesById
@@ -156,6 +168,7 @@ export interface RootRouteChildren {
   HowItWorksRoute: typeof HowItWorksRoute
   ListCapacityRoute: typeof ListCapacityRoute
   PricingRoute: typeof PricingRoute
+  SettingsRoute: typeof SettingsRoute
   ShipAParcelRoute: typeof ShipAParcelRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
 }
@@ -218,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ship-a-parcel': {
       id: '/ship-a-parcel'
       path: '/ship-a-parcel'
@@ -244,6 +264,7 @@ const rootRouteChildren: RootRouteChildren = {
   HowItWorksRoute: HowItWorksRoute,
   ListCapacityRoute: ListCapacityRoute,
   PricingRoute: PricingRoute,
+  SettingsRoute: SettingsRoute,
   ShipAParcelRoute: ShipAParcelRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
 }

@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { CARGO_CATEGORIES, INDIAN_CITIES, type BookingRecord, type CargoCategory, type Listing } from "@/lib/listings";
 import { matchCapacity, type MatchResult } from "@/lib/matching";
 import { useDemoStore } from "@/lib/demo-store";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export function CapacityExplorer({
   defaultFrom = "Chittoor",
@@ -32,6 +33,7 @@ export function CapacityExplorer({
   defaultTo?: string;
   defaultDate?: string;
 }) {
+  const { t, formatCurrency, formatNumber } = useI18n();
   const { vehicles, createBooking } = useDemoStore();
 
   const [from, setFrom] = useState(defaultFrom);
@@ -101,13 +103,13 @@ export function CapacityExplorer({
       <div className="rounded-lg border border-border bg-card p-5 shadow-panel md:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-primary">Deterministic Capacity Search</p>
+            <p className="text-xs font-bold uppercase tracking-wider text-primary">{t.findCapacity.cardEyebrow}</p>
             <h2 className="mt-1 font-display text-xl font-extrabold text-navy">
-              Find Compatible Vehicles on Existing Routes
+              {t.findCapacity.cardTitle}
             </h2>
           </div>
           <span className="rounded-full bg-sky-soft px-3 py-1 text-xs font-semibold text-primary">
-            Demo Data · Zero-API Matching
+            {t.findCapacity.badge}
           </span>
         </div>
 
@@ -411,17 +413,17 @@ export function CapacityExplorer({
                     <div className="flex shrink-0 flex-row items-center justify-between gap-4 border-t border-border pt-4 lg:flex-col lg:items-end lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                       <div className="text-left lg:text-right">
                         <p className="text-[11px] font-semibold uppercase text-muted-foreground">
-                          Illustrative Estimate
+                          {t.findCapacity.estTitle}
                         </p>
                         <p className="font-display text-2xl font-extrabold text-navy">
-                          ₹{match.estimatedCostInr.toLocaleString("en-IN")}
+                          {formatCurrency(match.estimatedCostInr)}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          ₹{listing.ratePerKg}/kg × {parsedWeight} kg
+                          {formatCurrency(listing.ratePerKg)}/kg × {formatNumber(parsedWeight)} kg
                         </p>
                       </div>
                       <Button onClick={() => setBookingTarget(match)}>
-                        Book Capacity <ArrowRight size={15} />
+                        {t.findCapacity.bookCapacity} <ArrowRight size={15} />
                       </Button>
                     </div>
                   </div>

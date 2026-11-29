@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { INDIAN_CITIES, type Listing, type VehicleType } from "@/lib/listings";
 import { useDemoStore } from "@/lib/demo-store";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const VEHICLE_TYPES: VehicleType[] = [
   "Truck",
@@ -24,6 +25,7 @@ const RESTRICTION_OPTIONS = [
 ];
 
 export function ListCapacityForm() {
+  const { t } = useI18n();
   const { addVehicleCapacity } = useDemoStore();
 
   const [transporter, setTransporter] = useState("");
@@ -101,9 +103,9 @@ export function ListCapacityForm() {
               <Truck size={19} />
             </span>
             <div>
-              <h2 className="font-display text-xl font-extrabold text-navy">Publish Unused Vehicle Capacity</h2>
+              <h2 className="font-display text-xl font-extrabold text-navy">{t.listCapacity.cardTitle}</h2>
               <p className="text-xs text-muted-foreground">
-                Add an existing trip to the demo marketplace so shippers can match and book space.
+                {t.listCapacity.cardSub}
               </p>
             </div>
           </div>
@@ -302,7 +304,7 @@ export function ListCapacityForm() {
               Published trips are stored in your local demo session and immediately searchable.
             </p>
             <Button type="submit" size="hero">
-              Publish Vehicle Capacity <ArrowRight size={16} />
+              {t.listCapacity.publishBtn} <ArrowRight size={16} />
             </Button>
           </div>
         </form>

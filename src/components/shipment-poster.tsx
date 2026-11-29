@@ -6,8 +6,10 @@ import { Input } from "@/components/ui/input";
 import { CARGO_CATEGORIES, INDIAN_CITIES, type BookingRecord, type CargoCategory, type ShipmentRequest } from "@/lib/listings";
 import { matchCapacity, type MatchResult } from "@/lib/matching";
 import { useDemoStore } from "@/lib/demo-store";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export function ShipmentPoster() {
+  const { t } = useI18n();
   const { vehicles, addShipment, createBooking } = useDemoStore();
 
   const [from, setFrom] = useState("Chittoor");
@@ -178,7 +180,7 @@ export function ShipmentPoster() {
               Posting adds your shipment to the Dashboard and runs deterministic vehicle matching.
             </p>
             <Button type="submit" size="hero">
-              Post Shipment & Find Matches <ArrowRight size={16} />
+              {t.shipParcel.postBtn} <ArrowRight size={16} />
             </Button>
           </div>
         </form>

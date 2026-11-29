@@ -7,6 +7,8 @@ import { CapacityExplorer } from "@/components/capacity-explorer";
 import { ListCapacityForm } from "@/components/list-capacity-form";
 import { ShipmentPoster } from "@/components/shipment-poster";
 import { DashboardView } from "@/components/dashboard-view";
+import { SettingsView } from "@/components/settings-view";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export function InnerLayout({ label, title, intro, children }: { label: string; title: string; intro: string; children: React.ReactNode }) {
   return (
@@ -28,11 +30,12 @@ export function InnerLayout({ label, title, intro, children }: { label: string; 
 }
 
 export function ShipPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="Ship a Parcel"
-      title="Post your shipment and match existing capacity."
-      intro="Create a shipment request and immediately search compatible vehicles already travelling your route."
+      label={t.shipParcel.eyebrow}
+      title={t.shipParcel.pageTitle}
+      intro={t.shipParcel.pageIntro}
     >
       <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
         <ShipmentPoster />
@@ -57,11 +60,12 @@ export function ShipPage() {
 }
 
 export function CapacityPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="Find Capacity"
-      title="The right space is already on its way."
-      intro="Search available cargo capacity across Indian freight corridors using deterministic route, weight, volume, and restriction matching."
+      label={t.findCapacity.eyebrow}
+      title={t.findCapacity.pageTitle}
+      intro={t.findCapacity.pageIntro}
     >
       <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
         <CapacityExplorer />
@@ -75,11 +79,12 @@ export function CapacityPage() {
 }
 
 export function ListCapacityPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="List Vehicle Capacity"
-      title="Turn unused space on your route into revenue."
-      intro="Publish available weight and volume on an existing trip—outbound or return—so shippers can book compatible part-loads."
+      label={t.listCapacity.eyebrow}
+      title={t.listCapacity.pageTitle}
+      intro={t.listCapacity.pageIntro}
     >
       <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
         <ListCapacityForm />
@@ -89,14 +94,30 @@ export function ListCapacityPage() {
 }
 
 export function DashboardPage() {
+  const { t } = useI18n();
   return (
     <InnerLayout
-      label="Operations Dashboard"
-      title="Track shipments, reverse loads, and demo handovers."
-      intro="Monitor active shipments, available capacity, reverse-load opportunities, and QR/OTP pickup & delivery verification in one place."
+      label={t.dashboard.eyebrow}
+      title={t.dashboard.pageTitle}
+      intro={t.dashboard.pageIntro}
     >
       <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
         <DashboardView />
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function SettingsPage() {
+  const { t } = useI18n();
+  return (
+    <InnerLayout
+      label={t.settings.eyebrow}
+      title={t.settings.pageTitle}
+      intro={t.settings.pageIntro}
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
+        <SettingsView />
       </section>
     </InnerLayout>
   );
