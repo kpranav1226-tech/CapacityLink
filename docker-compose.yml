@@ -1,0 +1,14 @@
+services:
+  capacitylink:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: capacitylink-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3000
+      - LOVABLE_API_KEY=${LOVABLE_API_KEY:-}
+    restart: unless-stopped

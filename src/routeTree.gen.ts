@@ -11,9 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FindCapacityRouteImport } from './routes/find-capacity'
 import { Route as ForBusinessesRouteImport } from './routes/for-businesses'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
+import { Route as ListCapacityRouteImport } from './routes/list-capacity'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ShipAParcelRouteImport } from './routes/ship-a-parcel'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -26,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FindCapacityRoute = FindCapacityRouteImport.update({
@@ -41,6 +48,11 @@ const ForBusinessesRoute = ForBusinessesRouteImport.update({
 const HowItWorksRoute = HowItWorksRouteImport.update({
   id: '/how-it-works',
   path: '/how-it-works',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ListCapacityRoute = ListCapacityRouteImport.update({
+  id: '/list-capacity',
+  path: '/list-capacity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -62,9 +74,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/dashboard': typeof DashboardRoute
   '/find-capacity': typeof FindCapacityRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/list-capacity': typeof ListCapacityRoute
   '/pricing': typeof PricingRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -72,9 +86,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/dashboard': typeof DashboardRoute
   '/find-capacity': typeof FindCapacityRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/list-capacity': typeof ListCapacityRoute
   '/pricing': typeof PricingRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -83,9 +99,11 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/dashboard': typeof DashboardRoute
   '/find-capacity': typeof FindCapacityRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/list-capacity': typeof ListCapacityRoute
   '/pricing': typeof PricingRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -95,9 +113,11 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/dashboard'
     | '/find-capacity'
     | '/for-businesses'
     | '/how-it-works'
+    | '/list-capacity'
     | '/pricing'
     | '/ship-a-parcel'
     | '/sitemap.xml'
@@ -105,9 +125,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/dashboard'
     | '/find-capacity'
     | '/for-businesses'
     | '/how-it-works'
+    | '/list-capacity'
     | '/pricing'
     | '/ship-a-parcel'
     | '/sitemap.xml'
@@ -115,9 +137,11 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/dashboard'
     | '/find-capacity'
     | '/for-businesses'
     | '/how-it-works'
+    | '/list-capacity'
     | '/pricing'
     | '/ship-a-parcel'
     | '/sitemap.xml'
@@ -126,9 +150,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  DashboardRoute: typeof DashboardRoute
   FindCapacityRoute: typeof FindCapacityRoute
   ForBusinessesRoute: typeof ForBusinessesRoute
   HowItWorksRoute: typeof HowItWorksRoute
+  ListCapacityRoute: typeof ListCapacityRoute
   PricingRoute: typeof PricingRoute
   ShipAParcelRoute: typeof ShipAParcelRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -150,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/find-capacity': {
       id: '/find-capacity'
       path: '/find-capacity'
@@ -169,6 +202,13 @@ declare module '@tanstack/react-router' {
       path: '/how-it-works'
       fullPath: '/how-it-works'
       preLoaderRoute: typeof HowItWorksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/list-capacity': {
+      id: '/list-capacity'
+      path: '/list-capacity'
+      fullPath: '/list-capacity'
+      preLoaderRoute: typeof ListCapacityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -198,9 +238,11 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  DashboardRoute: DashboardRoute,
   FindCapacityRoute: FindCapacityRoute,
   ForBusinessesRoute: ForBusinessesRoute,
   HowItWorksRoute: HowItWorksRoute,
+  ListCapacityRoute: ListCapacityRoute,
   PricingRoute: PricingRoute,
   ShipAParcelRoute: ShipAParcelRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

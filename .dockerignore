@@ -1,0 +1,15 @@
+node_modules
+.output
+.vercel
+.wrangler
+.nitro
+.tanstack
+.git
+.gitignore
+*.log
+npm-debug.log*
+.env
+.env.local
+.env.*.local
+dist
+dist-ssr

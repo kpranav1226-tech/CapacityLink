@@ -1,97 +1,200 @@
-# CapacityLink Marketplace
+# CapacityLink
 
-**Smarter shared transport capacity.** CapacityLink is an illustrative logistics marketplace web application that connects shipments and parcels with unused cargo space on existing vehicle routes—helping transporters monetize empty capacity and shippers move goods faster at lower cost.
+**Smarter Logistics for a Greener India.**
 
-## Overview
+CapacityLink is a freight-capacity marketplace prototype that connects shippers who need to transport part-load goods with transporters who have unused cargo space on vehicles already travelling compatible routes—alongside reverse-load matching for return journeys.
 
-Empty miles and underutilized cargo space are major inefficiencies in regional freight and parcel delivery. CapacityLink demonstrates how a shared-capacity marketplace can match shippers with verified vehicle routes (trucks, mini-trucks, vans, and cargo-hold buses) using interactive route filtering, an AI-assisted vehicle matcher, and a zero-API floating voice assistant.
+> **Demo Data Disclaimer:** All transporters, vehicles, routes, bookings, tracking timelines, and QR/OTP handovers in this repository use illustrative demo data stored in your browser session. CapacityLink is a hackathon prototype and not an active commercial logistics operator.
 
-> **Note:** The route listings and tracking examples in this repository use illustrative mock data (`src/lib/listings.ts`) for demonstration purposes.
+---
 
-## Features
+## 1. Project Overview
 
-- **Interactive Route & Capacity Marketplace:** Browse and filter available transport capacity by origin, destination, vehicle type, weight (`kg`), volume (`m³`), departure time, and rate per kg.
-- **AI Vehicle Matcher:** Server-side recommendation function (`recommendVehicles` in `src/lib/recommend.functions.ts`) that scores and ranks matching routes for a given shipment's origin, destination, weight, volume, and date.
-- **Floating Voice Assistant:** Zero-API browser-based voice assistant (`src/components/voice-assistant.tsx`) mounted across all pages for hands-free navigation, device-only profile/capacity notes, and illustrative tracking.
-- **Multi-Page Shareable Routes:** Dedicated pages for capacity discovery, parcel shipping, business solutions, pricing, and platform overview.
-- **SEO & Sitemap:** Route-level metadata (`head()` tags with Open Graph and Twitter cards) and a dynamic `/sitemap.xml` endpoint.
+Across regional freight corridors in India, trucks, mini-trucks, vans, and cargo-hold buses frequently travel partially loaded—or return empty after completing an outbound delivery. CapacityLink demonstrates a digital marketplace where unused space on existing trips can be discovered, matched deterministically, booked in demo mode, and tracked through pickup and delivery handover.
 
-## Pages & Routes
+The proposed initial pilot corridor is **Chittoor ↔ Bengaluru**, with illustrative demo routes also spanning **Tirupati, Chennai, Hyderabad, Vijayawada, Mumbai, Pune, Delhi, and Ahmedabad**.
 
-| Route | File | Description |
-| --- | --- | --- |
-| `/` | `src/routes/index.tsx` | Landing page with hero, benefits, how it works, reverse matching, and marketplace preview |
-| `/find-capacity` | `src/routes/find-capacity.tsx` | Search and filter available transport capacity across routes |
-| `/ship-a-parcel` | `src/routes/ship-a-parcel.tsx` | Parcel shipping flow and shipment matching |
-| `/how-it-works` | `src/routes/how-it-works.tsx` | Step-by-step overview for shippers and transporters |
-| `/for-businesses` | `src/routes/for-businesses.tsx` | Fleet and business logistics solutions |
-| `/pricing` | `src/routes/pricing.tsx` | Transparent pricing and rate structure |
-| `/about` | `src/routes/about.tsx` | Mission and platform background |
-| `/sitemap.xml` | `src/routes/sitemap[.]xml.ts` | Dynamic XML sitemap |
+---
 
-## Tech Stack
+## 2. CapacityLink Concept
 
-- **Framework:** [TanStack Start](https://tanstack.com/start) & [TanStack Router](https://tanstack.com/router) (React 19, TypeScript)
-- **Build & Server:** [Vite 8](https://vite.dev/) + [Nitro](https://nitro.build/)
-- **Styling & UI:** [Tailwind CSS v4](https://tailwindcss.com/), [Radix UI](https://www.radix-ui.com/), [Lucide Icons](https://lucide.dev/), [Recharts](https://recharts.org/)
-- **Forms & Validation:** React Hook Form + Zod
-- **AI Integration:** Vercel AI SDK (`ai`, `@ai-sdk/openai`)
+- **Part-Load Matching:** A shipper with 200 kg of cargo does not need to hire an entire truck; CapacityLink matches their shipment with a vehicle already heading along that corridor.
+- **Reverse-Load Matching:** After an outbound delivery (e.g., `Chittoor → Bengaluru`), transporters can discover return-leg cargo (`Bengaluru → Chittoor`) instead of driving back empty.
+- **Digital Booking & Handover Concept:** Includes demo booking references (`CL-BK-...`), status milestones, and a simulated QR/OTP pickup and delivery confirmation workflow.
 
-## Project Structure
+---
+
+## 3. Problem Statement
+
+1. **Underutilized Capacity:** Many regional commercial vehicles operate with unused weight/volume space on scheduled trips.
+2. **Empty Return Trips:** Vehicles often travel empty on the return leg after delivering outbound cargo.
+3. **Fragmented Discovery for SMEs:** Small businesses, wholesalers, manufacturers, and D2C brands struggle to find reliable part-load space without full-truckload costs.
+
+---
+
+## 4. Features
+
+- **Landing Page (`/`):** Hero with `"Turn Empty Cargo Space Into Opportunity."`, quick deterministic search widget, benefits, 4-step workflow, reverse-load visual, and live demo marketplace preview.
+- **Find Cargo Capacity (`/find-capacity`):** Search form (pickup, destination, date, cargo type, weight, volume, special requirements) with deterministic matching, score breakdown, illustrative cost estimate, and **Book Capacity** modal.
+- **List Vehicle Capacity (`/list-capacity`):** Validated transporter form to publish an outbound or return trip (vehicle type, demo ID, total & available weight/volume, restrictions, rate/kg, demo contact).
+- **Post a Shipment (`/ship-a-parcel`):** Shipper form (pickup, destination, date, category, weight, volume, budget, handling notes) that saves the shipment and immediately runs compatible vehicle matching.
+- **Operations Dashboard (`/dashboard`):**
+  - Derived demo KPIs (active shipments, available capacity, active bookings, completed deliveries).
+  - Corridor capacity chart (`recharts`).
+  - **Reverse-Load Matching** explorer (e.g., outbound `Chittoor → Bengaluru` → return `Bengaluru → Chittoor`).
+  - **Booking Management & Cancellation** (demo cancellation restores vehicle capacity).
+  - **Shipment Tracking Timeline** (`Booking requested` → `Booking confirmed` → `Pickup scheduled` → `Picked up` → `In transit` → `Delivered`).
+  - **QR/OTP Handover Demonstration** (generate & verify demo pickup/delivery OTPs).
+- **For Businesses (`/for-businesses`), How It Works (`/how-it-works`), Pricing (`/pricing`), About (`/about`):** Dedicated shareable routes explaining the marketplace model.
+- **Zero-API Voice Assistant:** Browser-based floating assistant mounted across all routes.
+
+---
+
+## 5. How Matching Works
+
+CapacityLink uses a **deterministic matching engine** (`src/lib/matching.ts`) that runs with **zero external API keys**:
+
+1. **Hard Weight & Volume Exclusion:** Vehicles with `capacityKg < shipment.weightKg` or `volumeM3 < shipment.volumeM3` are never returned.
+2. **Cargo Restriction Filtering:** Excludes vehicles whose restrictions conflict with the cargo category or handling requirements (e.g., `"No Perishables"`, `"No Fragile Glassware"`).
+3. **Route & Corridor Compatibility:** Matches exact origin/destination pairs (40 pts) or nearby corridor cities such as Chittoor ↔ Tirupati and Mumbai ↔ Pune (28 pts).
+4. **Schedule Compatibility:** Checks departure date proximity within a 5-day window (up to 20 pts).
+5. **Capacity Utilization & Reliability:** Scores efficient space fit (up to 20 pts), transporter demo reliability (up to 15 pts), and competitive rate (up to 5 pts).
+
+Every match includes a `0–100%` score and human-readable explanation bullets.
+
+---
+
+## 6. Reverse-Load Matching
+
+In the **Operations Dashboard** (`/dashboard`) and **How It Works** (`/how-it-works`), users can enter an outbound route (e.g., `Chittoor → Bengaluru`) to automatically query `findReverseLoadOpportunities()` for:
+- Return-leg vehicles travelling `Bengaluru → Chittoor`
+- Return-leg shipment requests needing transport from `Bengaluru → Chittoor`
+
+---
+
+## 7. Technologies Used
+
+- **Framework:** TanStack Start & TanStack Router (React 19, TypeScript)
+- **Build & Server:** Vite 8 + Nitro (`node-server` for Docker, `vercel` for Vercel)
+- **Styling & UI:** Tailwind CSS v4, Radix UI, Lucide Icons, Recharts
+- **Validation:** Zod & HTML5/React form validation
+
+---
+
+## 8. Project Structure
 
 ```text
 CapacityLink/
-├── public/                 # Static public assets
-├── src/
-│   ├── assets/             # Images and brand assets
-│   ├── components/         # UI components (marketplace, ai-matcher, voice-assistant, site-shell, ui/)
-│   ├── hooks/              # Custom React hooks
-│   ├── lib/                # Listings data, recommendation server functions, sitemap, utilities
-│   ├── routes/             # TanStack Start file-based routes
-│   ├── router.tsx          # Router configuration
-│   ├── server.ts           # SSR server entry
-│   ├── start.ts            # TanStack Start entry
-│   └── styles.css          # Global Tailwind CSS styles
+├── Dockerfile               # Multi-stage production Node/Nitro container
+├── docker-compose.yml       # One-command container startup
+├── .dockerignore
+├── .env.example             # Optional environment variables
 ├── package.json
-├── roadmap.md              # Feature roadmap
-├── tsconfig.json
-└── vite.config.ts
+├── vite.config.ts
+├── public/                  # Static assets (favicon, robots.txt)
+└── src/
+    ├── assets/              # Brand logo and hero imagery
+    ├── components/
+    │   ├── capacity-explorer.tsx
+    │   ├── dashboard-view.tsx
+    │   ├── inner-pages.tsx
+    │   ├── list-capacity-form.tsx
+    │   ├── marketplace.tsx
+    │   ├── shipment-poster.tsx
+    │   ├── site-shell.tsx
+    │   ├── voice-assistant.tsx
+    │   └── ui/
+    ├── lib/
+    │   ├── demo-store.tsx   # Shared React Context + localStorage demo state
+    │   ├── listings.ts      # Indian corridor demo data & types
+    │   ├── matching.ts      # Deterministic matching & reverse-load engine
+    │   └── recommend.server.ts
+    └── routes/              # TanStack Start file-based routes
 ```
 
-## Local Development
+---
+
+## 9. Installation
 
 ### Prerequisites
-
-- Node.js 20+ (or Bun)
-- npm / bun
-
-### Setup & Run
+- Node.js 20+ and npm (or Docker Desktop for containerized startup)
 
 ```sh
-# 1. Install dependencies
+git clone https://github.com/kpranav1226-tech/CapacityLink.git
+cd CapacityLink
 npm install
-
-# 2. Start the development server
-npm run dev
-
-# 3. Build for production
-npm run build
-
-# 4. Preview the production build locally
-npm run preview
 ```
 
-### Other Scripts
+---
 
-- `npm run lint` — Run ESLint across the repository
-- `npm run format` — Format files with Prettier
-
-## Deployment (Vercel)
-
-This project builds with Vite + Nitro and is ready to deploy on [Vercel](https://vercel.com):
+## 10. Local Development
 
 ```sh
+# Start development server
+npm run dev
+
+# Type-check TypeScript
+npx tsc --noEmit
+
+# Build production bundle
+npm run build
+```
+
+---
+
+## 11. Docker Setup
+
+Start the full production application in one command (no API keys required):
+
+```sh
+docker compose up --build
+```
+
+Once running, access the application locally at:
+- **Local URL:** `http://localhost:3000`
+
+---
+
+## 12. Environment Variables
+
+Copy `.env.example` to `.env` if you want to customize runtime settings. **No secrets are required for demo mode.**
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `3000` | Server port for Node/Docker runtime |
+| `HOST` | `0.0.0.0` | Bind host inside container |
+| `NITRO_PRESET` | `node-server` | Nitro build preset (`node-server` for Docker, `vercel` for Vercel) |
+| `LOVABLE_API_KEY` | *(empty)* | Optional AI gateway key; deterministic matching runs automatically without it |
+
+---
+
+## 13. Demo Mode
+
+- All bookings, newly listed vehicle trips, posted shipments, tracking milestones, and OTP verifications persist in browser `localStorage` (`capacitylink-demo-state-v1`).
+- Use **Reset Demo Data** on `/dashboard` at any time to restore the initial dataset.
+
+---
+
+## 14. Vercel Deployment
+
+```sh
+# Build with Nitro Vercel preset and deploy
+NITRO_PRESET=vercel npm run build
 npx vercel --prod
 ```
 
-If using the AI matcher with an external provider key, configure `OPENAI_API_KEY` in your Vercel project environment variables.
+Or connect `https://github.com/kpranav1226-tech/CapacityLink` directly in the Vercel dashboard.
+
+---
+
+## 15. Known Limitations
+
+- Persistence is local to the browser session (`localStorage`); there is no shared multi-user database backend in this hackathon prototype.
+- QR/OTP verification and shipment tracking milestones are simulated in demo mode and do not integrate with live GPS telematics or SMS gateways.
+- Pricing estimates (`₹/kg`) are illustrative only; no payment gateway is integrated.
+
+---
+
+## 16. Demo Data Disclaimer
+
+All transporter names, vehicle registration numbers (`(Demo)`), contact numbers, route schedules, and shipment records are fictional/illustrative examples created for hackathon demonstration purposes.

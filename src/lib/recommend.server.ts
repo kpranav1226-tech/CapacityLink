@@ -2,6 +2,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { streamText, Output, NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import { listings } from "./listings";
+import { matchCapacity } from "./matching";
 
 const schema = z.object({
   summary: z.string(),
@@ -12,7 +13,31 @@ type Shipment = { from: string; to: string; weightKg: number; volumeM3: number; 
 
 export async function getRecommendations(s: Shipment) {
   const apiKey = process.env["LOVABLE_API_KEY"];
-  if (!apiKey) return { ok: false as const, error: "AI matching isn't configured yet." };
+  if (!apiKey) {
+    const matches = matchCapacity(
+      {
+        from: s.from,
+        to: s.to,
+        date: s.date,
+        cargoCategory: "General Parcels",
+        weightKg: s.weightKg,
+        volumeM3: s.volumeM3,
+      },
+      listings,
+    );
+    return {
+      ok: true as const,
+      summary:
+        matches.length > 0
+          ? `Found ${matches.length} deterministic route match${matches.length === 1 ? "" : "es"} for ${s.from} → ${s.to} (no external AI key required).`
+          : `No demo vehicles currently match ${s.from} → ${s.to} for ${s.weightKg} kg / ${s.volumeM3} m³.`,
+      picks: matches.slice(0, 3).map((m) => ({
+        id: m.listing.id,
+        score: m.score,
+        reason: `${m.reasons[0]}. Est. ₹${m.estimatedCostInr.toLocaleString("en-IN")} (${m.listing.type}).`,
+      })),
+    };
+  }
   const provider = createOpenAI({
     baseURL: "https://ai.gateway.lovable.dev/v1",
     apiKey,

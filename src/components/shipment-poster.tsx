@@ -1,0 +1,279 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, CheckCircle2, Package, Sparkles, Truck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { CARGO_CATEGORIES, INDIAN_CITIES, type BookingRecord, type CargoCategory, type ShipmentRequest } from "@/lib/listings";
+import { matchCapacity, type MatchResult } from "@/lib/matching";
+import { useDemoStore } from "@/lib/demo-store";
+
+export function ShipmentPoster() {
+  const { vehicles, addShipment, createBooking } = useDemoStore();
+
+  const [from, setFrom] = useState("Chittoor");
+  const [to, setTo] = useState("Bengaluru");
+  const [date, setDate] = useState("2026-11-30");
+  const [cargoCategory, setCargoCategory] = useState<CargoCategory>("FMCG & Retail");
+  const [weightKg, setWeightKg] = useState("180");
+  const [volumeM3, setVolumeM3] = useState("0.7");
+  const [budgetInr, setBudgetInr] = useState("2500");
+  const [description, setDescription] = useState("8 cartons of packaged retail goods");
+  const [handlingRequirements, setHandlingRequirements] = useState("Keep dry, standard loading");
+
+  const [error, setError] = useState<string | null>(null);
+  const [postedShipment, setPostedShipment] = useState<ShipmentRequest | null>(null);
+  const [matches, setMatches] = useState<MatchResult[]>([]);
+  const [booked, setBooked] = useState<BookingRecord | null>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBooked(null);
+
+    const w = Number(weightKg);
+    const v = Number(volumeM3);
+    const b = Number(budgetInr);
+
+    if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
+      setError("Pickup and destination must be different cities.");
+      return;
+    }
+    if (w <= 0 || v <= 0 || b <= 0) {
+      setError("Weight, volume, and budget must be positive numbers.");
+      return;
+    }
+
+    const shipment = addShipment({
+      from: from.trim(),
+      to: to.trim(),
+      date,
+      cargoCategory,
+      weightKg: w,
+      volumeM3: v,
+      description: description.trim(),
+      budgetInr: b,
+      handlingRequirements: handlingRequirements.trim(),
+    });
+
+    const found = matchCapacity(
+      {
+        from: shipment.from,
+        to: shipment.to,
+        date: shipment.date,
+        cargoCategory: shipment.cargoCategory,
+        weightKg: shipment.weightKg,
+        volumeM3: shipment.volumeM3,
+        specialRequirements: shipment.handlingRequirements,
+      },
+      vehicles,
+    );
+
+    setPostedShipment(shipment);
+    setMatches(found);
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="rounded-lg border border-border bg-card p-6 shadow-panel md:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-md bg-sky-soft text-primary">
+              <Package size={19} />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-extrabold text-navy">Post a Shipment & Auto-Match</h2>
+              <p className="text-xs text-muted-foreground">
+                Create a shipment request and immediately search compatible capacity using deterministic matching.
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-sky-soft px-3 py-1 text-xs font-semibold text-primary">
+            Demo Shipper Flow
+          </span>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Pickup City</span>
+              <Input list="ship-cities" value={from} onChange={(e) => setFrom(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Destination City</span>
+              <Input list="ship-cities" value={to} onChange={(e) => setTo(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Pickup Date</span>
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Cargo Category</span>
+              <select
+                value={cargoCategory}
+                onChange={(e) => setCargoCategory(e.target.value as CargoCategory)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {CARGO_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <datalist id="ship-cities">
+            {INDIAN_CITIES.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Weight (kg)</span>
+              <Input type="number" min={1} value={weightKg} onChange={(e) => setWeightKg(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Volume (m³)</span>
+              <Input
+                type="number"
+                min={0.1}
+                step={0.1}
+                value={volumeM3}
+                onChange={(e) => setVolumeM3(e.target.value)}
+                required
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">
+                Target Budget (₹)
+              </span>
+              <Input type="number" min={100} value={budgetInr} onChange={(e) => setBudgetInr(e.target.value)} required />
+            </label>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">
+                Cargo Description
+              </span>
+              <Input value={description} onChange={(e) => setDescription(e.target.value)} required />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">
+                Handling Requirements
+              </span>
+              <Input value={handlingRequirements} onChange={(e) => setHandlingRequirements(e.target.value)} />
+            </label>
+          </div>
+
+          {error && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="text-xs text-muted-foreground">
+              Posting adds your shipment to the Dashboard and runs deterministic vehicle matching.
+            </p>
+            <Button type="submit" size="hero">
+              Post Shipment & Find Matches <ArrowRight size={16} />
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      {postedShipment && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sky-soft p-4">
+            <div>
+              <p className="font-display text-base font-bold text-navy">
+                Shipment Posted ({postedShipment.id}): {postedShipment.from} → {postedShipment.to} ·{" "}
+                {postedShipment.weightKg} kg
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Found {matches.length} compatible vehicle{matches.length === 1 ? "" : "s"} within your route and capacity
+                requirements.
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/dashboard">Open Dashboard</Link>
+            </Button>
+          </div>
+
+          {booked && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success bg-success-soft p-4">
+              <div className="flex items-center gap-2 text-sm font-semibold text-navy">
+                <CheckCircle2 className="text-success" size={18} />
+                Booked {booked.reference} with {booked.transporter}! Demo Pickup OTP: <strong className="font-mono">{booked.pickupOtp}</strong>
+              </div>
+              <Button asChild size="sm">
+                <Link to="/dashboard">Track & Verify</Link>
+              </Button>
+            </div>
+          )}
+
+          {matches.length === 0 ? (
+            <div className="rounded-lg border border-border bg-panel p-6 text-center text-sm text-muted-foreground">
+              <Truck className="mx-auto mb-2 text-muted-foreground" size={26} />
+              No demo vehicles currently fit {postedShipment.weightKg} kg / {postedShipment.volumeM3} m³ on{" "}
+              {postedShipment.from} → {postedShipment.to}. Try adjusting parameters or{" "}
+              <Link to="/list-capacity" className="font-semibold text-primary underline">
+                listing a vehicle trip
+              </Link>
+              .
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              {matches.map((m) => (
+                <div
+                  key={m.listing.id}
+                  className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-card p-5 shadow-soft sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+                        <Sparkles size={12} /> {m.score}% Match
+                      </span>
+                      <span className="text-xs font-semibold text-navy">
+                        {m.listing.from} → {m.listing.to}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {m.listing.transporter} ({m.listing.type})
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">{m.reasons.join(" · ")}</p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <p className="font-display text-lg font-extrabold text-navy">
+                        ₹{m.estimatedCostInr.toLocaleString("en-IN")}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {m.estimatedCostInr <= postedShipment.budgetInr ? "Within budget" : "Above target budget"}
+                      </p>
+                    </div>
+                    <Button
+                      onClick={() => {
+                        const created = createBooking({
+                          listing: m.listing,
+                          cargoCategory: postedShipment.cargoCategory,
+                          weightKg: postedShipment.weightKg,
+                          volumeM3: postedShipment.volumeM3,
+                        });
+                        setBooked(created);
+                      }}
+                    >
+                      Book Now
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

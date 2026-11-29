@@ -1,14 +1,273 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Building2, Check, CircleHelp, Leaf, Package, Route, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Building2, Check, CircleHelp, Factory, Leaf, Package, Route, ShieldCheck, Store, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BookingCard, DashboardCard, HowItWorks, ReverseMatching, TrackingCard, VehiclesCard } from "@/components/marketplace";
+import { DashboardCard, HowItWorks, ReverseMatching, TrackingCard } from "@/components/marketplace";
 import { SiteFooter, SiteHeader } from "@/components/site-shell";
-import { AiMatcher } from "@/components/ai-matcher";
+import { CapacityExplorer } from "@/components/capacity-explorer";
+import { ListCapacityForm } from "@/components/list-capacity-form";
+import { ShipmentPoster } from "@/components/shipment-poster";
+import { DashboardView } from "@/components/dashboard-view";
 
-export function InnerLayout({ label, title, intro, children }: { label: string; title: string; intro: string; children: React.ReactNode }) { return <><SiteHeader /><main><section className="border-b border-border bg-navy py-16 text-hero-foreground md:py-20"><div className="mx-auto max-w-[1320px] px-5 lg:px-10"><p className="eyebrow-rule text-xs font-bold uppercase text-primary">{label}</p><h1 className="mt-5 max-w-3xl font-display text-4xl font-extrabold leading-tight md:text-5xl">{title}</h1><p className="mt-5 max-w-xl text-base leading-7 text-hero-foreground/75">{intro}</p></div></section>{children}</main><SiteFooter /></>; }
-export function ShipPage() { return <InnerLayout label="Ship a Parcel" title="Send more, waste less." intro="Explore how your shipment could share space on a vehicle already heading the same way."><section className="mx-auto max-w-[1320px] px-5 py-14 lg:px-10"><AiMatcher /><div className="mt-8"><BookingCard compact /></div><p className="mt-5 text-center text-xs text-muted-foreground">This is a prototype. Searches show illustrative routes; no real bookings are made.</p></section><section className="bg-panel py-16"><div className="mx-auto grid max-w-[1320px] gap-5 px-5 md:grid-cols-3 lg:px-10">{[{ icon: Route, title: "Share an existing route", text: "Find space on a trip that's already planned." }, { icon: ShieldCheck, title: "Move with confidence", text: "See how verified transporters and shipment protection could work." }, { icon: Package, title: "Stay in the loop", text: "Preview the journey with clear shipment updates." }].map(({icon: Icon,title,text}) => <div key={title} className="rounded-lg border border-border bg-background p-6"><Icon className="text-primary" size={24} /><h2 className="mt-5 font-display text-lg font-bold">{title}</h2><p className="mt-2 text-sm text-muted-foreground">{text}</p></div>)}</div></section></InnerLayout>; }
-export function CapacityPage() { return <InnerLayout label="Find Capacity" title="The right space is already on its way." intro="Browse example vehicle listings across South India and see what shared capacity could look like."><section className="mx-auto max-w-[1320px] px-5 py-14 lg:px-10"><AiMatcher /><div className="mt-8"><BookingCard compact /></div><div className="mt-8 grid gap-5 lg:grid-cols-2"><VehiclesCard /><TrackingCard /></div></section></InnerLayout>; }
-export function ProcessPage() { return <InnerLayout label="How it Works" title="One route. More possibilities." intro="From finding a match to following the delivery, the idea is simple: make better use of every trip."><HowItWorks /><ReverseMatching /><section className="mx-auto max-w-[1320px] px-5 py-16 lg:px-10"><div className="flex flex-col items-start justify-between gap-5 border-b border-border pb-8 sm:flex-row sm:items-center"><div><h2 className="font-display text-2xl font-bold">Ready to explore a route?</h2><p className="mt-2 text-sm text-muted-foreground">Start with a shipment or browse sample vehicles.</p></div><Button asChild><Link to="/find-capacity">Find capacity <ArrowRight size={16} /></Link></Button></div></section></InnerLayout>; }
-export function BusinessPage() { return <InnerLayout label="For Businesses" title="Keep your goods moving, and your options open." intro="A shared-capacity marketplace concept for businesses that need flexible shipping and better vehicle utilization."><section className="mx-auto grid max-w-[1320px] gap-10 px-5 py-16 md:grid-cols-[1fr_1fr] lg:px-10"><div><span className="flex h-12 w-12 items-center justify-center rounded-md bg-sky-soft text-primary"><Building2 /></span><h2 className="mt-6 font-display text-3xl font-extrabold text-navy">More flexibility for every shipment.</h2><p className="mt-4 max-w-lg text-sm leading-7 text-muted-foreground">Whether you're shipping stock to another city or planning repeat routes, CapacityLink illustrates a simpler way to connect shipments with existing capacity.</p><div className="mt-7 space-y-4">{["Explore available space on existing routes", "Visualize shipment tracking", "Discover return-load matching opportunities"].map(item => <p key={item} className="flex items-center gap-3 text-sm font-semibold"><Check size={17} className="text-success" />{item}</p>)}</div><Button asChild className="mt-8"><Link to="/ship-a-parcel">Explore shipment search <ArrowRight size={16} /></Link></Button></div><DashboardCard /></section></InnerLayout>; }
-export function PricingPage() { return <InnerLayout label="Pricing" title="Clear routes. Clear expectations." intro="This concept uses indicative example rates to show how capacity could be compared. No purchases or payments are available."><section className="mx-auto max-w-[1320px] px-5 py-16 lg:px-10"><div className="grid gap-5 md:grid-cols-3">{[{ route: "Chittoor → Bengaluru", rate: "₹12", kind: "Truck" }, { route: "Vijayawada → Bengaluru", rate: "₹11", kind: "Mini truck" }, { route: "Tirupati → Chennai", rate: "₹13", kind: "Van" }].map(item => <div key={item.route} className="rounded-lg border border-border bg-background p-6 shadow-soft"><Truck size={25} className="text-primary" /><p className="mt-5 font-display text-base font-bold text-navy">{item.route}</p><p className="mt-2 text-sm text-muted-foreground">{item.kind} · Example listing</p><div className="mt-6 border-t border-border pt-5"><span className="font-display text-3xl font-extrabold text-navy">{item.rate}</span><span className="text-sm text-muted-foreground"> / kg indicative</span></div></div>)}</div><p className="mt-6 text-sm text-muted-foreground">Rates are illustrative only and are not real quotes or offers.</p></section></InnerLayout>; }
-export function AboutPage() { return <InnerLayout label="About CapacityLink" title="Less empty space. More opportunity." intro="CapacityLink is a logistics marketplace concept built around a simple belief: a vehicle already on the road should make the most of its journey."><section className="mx-auto grid max-w-[1320px] gap-12 px-5 py-16 md:grid-cols-[1fr_1fr] lg:px-10"><div><h2 className="font-display text-3xl font-extrabold text-navy">A better connection between shipments and space.</h2><p className="mt-5 text-sm leading-7 text-muted-foreground">Across everyday routes, trucks, vans and buses may have room left over. CapacityLink imagines a way to connect that unused capacity with people and businesses looking to move goods.</p><p className="mt-4 text-sm leading-7 text-muted-foreground">The result: a model designed for lower shipping costs, higher vehicle utilization, and fewer empty return trips.</p><Button asChild className="mt-7"><Link to="/how-it-works">See how it works <ArrowRight size={16} /></Link></Button></div><div className="grid grid-cols-2 gap-3 self-start">{[{ icon: Truck, title: "Fuller journeys" }, { icon: Package, title: "Smarter shipping" }, { icon: Leaf, title: "Lighter footprint" }, { icon: CircleHelp, title: "Simpler matching" }].map(({ icon: Icon, title }) => <div key={title} className="rounded-lg border border-border bg-panel p-5"><Icon className="text-primary" size={24}/><p className="mt-8 font-display text-sm font-bold">{title}</p></div>)}</div></section></InnerLayout>; }
+export function InnerLayout({ label, title, intro, children }: { label: string; title: string; intro: string; children: React.ReactNode }) {
+  return (
+    <>
+      <SiteHeader />
+      <main>
+        <section className="border-b border-border bg-navy py-14 text-hero-foreground md:py-16">
+          <div className="mx-auto max-w-[1320px] px-5 lg:px-10">
+            <p className="eyebrow-rule text-xs font-bold uppercase text-primary">{label}</p>
+            <h1 className="mt-4 max-w-3xl font-display text-3xl font-extrabold leading-tight md:text-5xl">{title}</h1>
+            <p className="mt-4 max-w-xl text-base leading-7 text-hero-foreground/75">{intro}</p>
+          </div>
+        </section>
+        {children}
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+export function ShipPage() {
+  return (
+    <InnerLayout
+      label="Ship a Parcel"
+      title="Post your shipment and match existing capacity."
+      intro="Create a shipment request and immediately search compatible vehicles already travelling your route."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
+        <ShipmentPoster />
+      </section>
+      <section className="bg-panel py-16">
+        <div className="mx-auto grid max-w-[1320px] gap-5 px-5 md:grid-cols-3 lg:px-10">
+          {[
+            { icon: Route, title: "Share an existing route", text: "Match with vehicles already scheduled on corridors like Chittoor → Bengaluru." },
+            { icon: ShieldCheck, title: "QR/OTP handover demo", text: "Preview pickup and delivery verification codes from the Operations Dashboard." },
+            { icon: Package, title: "Transparent demo tracking", text: "Follow milestone progress from Booking confirmed to Delivered." },
+          ].map(({ icon: Icon, title, text }) => (
+            <div key={title} className="rounded-lg border border-border bg-background p-6">
+              <Icon className="text-primary" size={24} />
+              <h2 className="mt-5 font-display text-lg font-bold">{title}</h2>
+              <p className="mt-2 text-sm text-muted-foreground">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function CapacityPage() {
+  return (
+    <InnerLayout
+      label="Find Capacity"
+      title="The right space is already on its way."
+      intro="Search available cargo capacity across Indian freight corridors using deterministic route, weight, volume, and restriction matching."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
+        <CapacityExplorer />
+        <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <TrackingCard />
+          <DashboardCard />
+        </div>
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function ListCapacityPage() {
+  return (
+    <InnerLayout
+      label="List Vehicle Capacity"
+      title="Turn unused space on your route into revenue."
+      intro="Publish available weight and volume on an existing trip—outbound or return—so shippers can book compatible part-loads."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
+        <ListCapacityForm />
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function DashboardPage() {
+  return (
+    <InnerLayout
+      label="Operations Dashboard"
+      title="Track shipments, reverse loads, and demo handovers."
+      intro="Monitor active shipments, available capacity, reverse-load opportunities, and QR/OTP pickup & delivery verification in one place."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
+        <DashboardView />
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function ProcessPage() {
+  return (
+    <InnerLayout
+      label="How it Works"
+      title="One route. More possibilities."
+      intro="From deterministic capacity matching to reverse-load discovery and QR/OTP handover, CapacityLink makes better use of every trip."
+    >
+      <HowItWorks />
+      <ReverseMatching />
+      <section className="mx-auto max-w-[1320px] px-5 py-16 lg:px-10">
+        <div className="flex flex-col items-start justify-between gap-5 border-b border-border pb-8 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="font-display text-2xl font-bold">Ready to explore a route?</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Search available capacity or publish a transporter trip in demo mode.</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild variant="outline">
+              <Link to="/list-capacity">List Vehicle Capacity</Link>
+            </Button>
+            <Button asChild>
+              <Link to="/find-capacity">
+                Find capacity <ArrowRight size={16} />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function BusinessPage() {
+  const segments = [
+    { icon: Store, title: "SMEs & Retailers", copy: "Move 50–500 kg stock replenishments between tier-2 towns and metro hubs without paying for a full truck." },
+    { icon: Package, title: "Wholesalers & Distributors", copy: "Consolidate recurring corridor dispatches on Chittoor–Bengaluru, Tirupati–Chennai, and Mumbai–Pune." },
+    { icon: Factory, title: "Manufacturers", copy: "Ship spare parts and raw materials on scheduled return-leg vehicles with clear capacity and restriction matching." },
+    { icon: Building2, title: "D2C Brands", copy: "Access flexible regional line-haul capacity for inventory transfers between warehouses and fulfillment centers." },
+  ];
+
+  return (
+    <InnerLayout
+      label="For Businesses"
+      title="Flexible part-load logistics for growing Indian businesses."
+      intro="Built for SMEs, wholesalers, manufacturers, and D2C brands that need reliable intercity capacity without full-truckload minimums."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-14 lg:px-10">
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+          {segments.map(({ icon: Icon, title, copy }) => (
+            <div key={title} className="rounded-lg border border-border bg-card p-6 shadow-soft">
+              <span className="flex h-10 w-10 items-center justify-center rounded-md bg-sky-soft text-primary">
+                <Icon size={20} />
+              </span>
+              <h2 className="mt-4 font-display text-lg font-bold text-navy">{title}</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{copy}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-12 grid items-center gap-10 md:grid-cols-[1fr_1fr]">
+          <div>
+            <h2 className="font-display text-3xl font-extrabold text-navy">Why teams use shared capacity.</h2>
+            <p className="mt-4 max-w-lg text-sm leading-7 text-muted-foreground">
+              Whether you're dispatching regional orders or planning repeat corridor routes, CapacityLink connects your
+              shipments with existing vehicle capacity and return-leg trips.
+            </p>
+            <div className="mt-6 space-y-3">
+              {[
+                "Deterministic matching on route, weight, volume, and cargo rules",
+                "Reverse-load discovery to reduce empty return trips",
+                "Demo QR/OTP handover and milestone tracking dashboard",
+              ].map((item) => (
+                <p key={item} className="flex items-center gap-3 text-sm font-semibold">
+                  <Check size={17} className="text-success" />
+                  {item}
+                </p>
+              ))}
+            </div>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button asChild>
+                <Link to="/ship-a-parcel">
+                  Post a Shipment <ArrowRight size={16} />
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/dashboard">Open Dashboard</Link>
+              </Button>
+            </div>
+          </div>
+          <DashboardCard />
+        </div>
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function PricingPage() {
+  return (
+    <InnerLayout
+      label="Pricing"
+      title="Clear routes. Clear expectations."
+      intro="This prototype uses indicative example rates to show how shared capacity could be compared. No real purchases or payments are active."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-16 lg:px-10">
+        <div className="grid gap-5 md:grid-cols-3">
+          {[
+            { route: "Chittoor → Bengaluru", rate: "₹10–12", kind: "Truck / Mini Truck · Pilot Corridor" },
+            { route: "Bengaluru → Chittoor", rate: "₹8–9", kind: "Return-Load Corridor · Demo" },
+            { route: "Tirupati → Chennai", rate: "₹13", kind: "Pickup Van · Demo Listing" },
+          ].map((item) => (
+            <div key={item.route} className="rounded-lg border border-border bg-background p-6 shadow-soft">
+              <Truck size={25} className="text-primary" />
+              <p className="mt-5 font-display text-base font-bold text-navy">{item.route}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{item.kind}</p>
+              <div className="mt-6 border-t border-border pt-5">
+                <span className="font-display text-3xl font-extrabold text-navy">{item.rate}</span>
+                <span className="text-sm text-muted-foreground"> / kg indicative</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-6 text-sm text-muted-foreground">
+          Rates are illustrative demo values only and are not commercial quotes or binding offers.
+        </p>
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function AboutPage() {
+  return (
+    <InnerLayout
+      label="About CapacityLink"
+      title="Less empty space. More opportunity."
+      intro="CapacityLink is a logistics marketplace prototype built around a simple belief: a vehicle already on the road should make the most of its journey."
+    >
+      <section className="mx-auto grid max-w-[1320px] gap-12 px-5 py-16 md:grid-cols-[1fr_1fr] lg:px-10">
+        <div>
+          <h2 className="font-display text-3xl font-extrabold text-navy">Smarter Logistics for a Greener India.</h2>
+          <p className="mt-5 text-sm leading-7 text-muted-foreground">
+            Across regional corridors like Chittoor–Bengaluru, trucks, mini-trucks, and cargo vans frequently travel
+            with unused space—or return empty after completing a delivery.
+          </p>
+          <p className="mt-4 text-sm leading-7 text-muted-foreground">
+            CapacityLink demonstrates how deterministic part-load matching, reverse-load discovery, and QR/OTP handover
+            verification can connect shippers and transporters in a transparent digital workflow.
+          </p>
+          <Button asChild className="mt-7">
+            <Link to="/how-it-works">
+              See how it works <ArrowRight size={16} />
+            </Link>
+          </Button>
+        </div>
+        <div className="grid grid-cols-2 gap-3 self-start">
+          {[
+            { icon: Truck, title: "Fuller journeys" },
+            { icon: Package, title: "Smarter shipping" },
+            { icon: Leaf, title: "Lighter footprint" },
+            { icon: CircleHelp, title: "Deterministic matching" },
+          ].map(({ icon: Icon, title }) => (
+            <div key={title} className="rounded-lg border border-border bg-panel p-5">
+              <Icon className="text-primary" size={24} />
+              <p className="mt-8 font-display text-sm font-bold">{title}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </InnerLayout>
+  );
+}
