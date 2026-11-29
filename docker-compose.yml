@@ -11,4 +11,7 @@ services:
       - HOST=0.0.0.0
       - PORT=3000
       - LOVABLE_API_KEY=${LOVABLE_API_KEY:-}
+      - AZURE_SPEECH_KEY=${AZURE_SPEECH_KEY:-}
+      - AZURE_SPEECH_REGION=${AZURE_SPEECH_REGION:-}
+      - GOOGLE_TTS_API_KEY=${GOOGLE_TTS_API_KEY:-}
     restart: unless-stopped
