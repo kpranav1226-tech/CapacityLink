@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { CARGO_CATEGORIES, INDIAN_CITIES, type BookingRecord, type CargoCategory, type Listing } from "@/lib/listings";
+import { CARGO_CATEGORIES, INDIAN_CITIES, type BookingRecord, type CargoCategory, type Listing, type VehicleCategory } from "@/lib/listings";
 import { matchCapacity, type MatchResult } from "@/lib/matching";
 import { useDemoStore } from "@/lib/demo-store";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -43,8 +43,12 @@ export function CapacityExplorer({
   const [weightKg, setWeightKg] = useState("250");
   const [volumeM3, setVolumeM3] = useState("1.0");
   const [specialRequirements, setSpecialRequirements] = useState("");
-  const [showAllRoutes, setShowAllRoutes] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<VehicleCategory | "All">("All");
+  const [compatFilter, setCompatFilter] = useState<string>("All");
+  const [sortBy, setSortBy] = useState<"score" | "price" | "capacity">("score");
+  const [showAllRoutes, setShowAllRoutes] = useState(true);
 
+  const [detailTarget, setDetailTarget] = useState<Listing | null>(null);
   const [bookingTarget, setBookingTarget] = useState<MatchResult | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
 
@@ -52,34 +56,47 @@ export function CapacityExplorer({
   const parsedVolume = Math.max(0.1, Number(volumeM3) || 0.1);
 
   const matches = useMemo(() => {
+    let base: MatchResult[];
     if (showAllRoutes) {
-      return vehicles
+      base = vehicles
         .filter((v) => v.capacityKg >= parsedWeight && v.volumeM3 >= parsedVolume)
+        .filter((v) => categoryFilter === "All" || v.vehicleCategory === categoryFilter)
+        .filter((v) => compatFilter === "All" || v.cargoCompatibility.some((c) => c.toLowerCase().includes(compatFilter.toLowerCase())))
         .map<MatchResult>((listing) => ({
           listing,
           score: listing.reliabilityScore,
-          estimatedCostInr: Math.round(parsedWeight * listing.ratePerKg),
+          estimatedCostInr: listing.illustrativePriceInr,
           routeMatchType: "Exact Route",
           reasons: [
-            `Available on ${listing.from} → ${listing.to} (${listing.corridorTag})`,
-            `Fits ${parsedWeight} kg & ${parsedVolume} m³ within ${listing.capacityKg} kg / ${listing.volumeM3} m³`,
-            `Transporter reliability: ${listing.reliabilityScore}% (demo)`,
+            `Demo route: ${listing.from}, ${listing.fromState} → ${listing.to}, ${listing.toState}`,
+            `Available: ${listing.capacityKg} kg (${listing.availablePct}% of ${listing.totalCapacityKg} kg)`,
+            `Compatible: ${listing.cargoCompatibility.join(", ")}`,
           ],
         }));
+    } else {
+      base = matchCapacity(
+        {
+          from,
+          to,
+          date,
+          cargoCategory,
+          weightKg: parsedWeight,
+          volumeM3: parsedVolume,
+          specialRequirements,
+          ...(categoryFilter !== "All" ? { vehicleCategory: categoryFilter } : {}),
+        },
+        vehicles,
+      ).filter((m) => compatFilter === "All" || m.listing.cargoCompatibility.some((c) => c.toLowerCase().includes(compatFilter.toLowerCase())));
     }
-    return matchCapacity(
-      {
-        from,
-        to,
-        date,
-        cargoCategory,
-        weightKg: parsedWeight,
-        volumeM3: parsedVolume,
-        specialRequirements,
-      },
-      vehicles,
-    );
-  }, [vehicles, from, to, date, cargoCategory, parsedWeight, parsedVolume, specialRequirements, showAllRoutes]);
+
+    if (sortBy === "price") {
+      return [...base].sort((a, b) => a.listing.illustrativePriceInr - b.listing.illustrativePriceInr);
+    }
+    if (sortBy === "capacity") {
+      return [...base].sort((a, b) => b.listing.capacityKg - a.listing.capacityKg);
+    }
+    return base;
+  }, [vehicles, from, to, date, cargoCategory, parsedWeight, parsedVolume, specialRequirements, categoryFilter, compatFilter, sortBy, showAllRoutes]);
 
   const swap = () => {
     setFrom(to);
@@ -245,6 +262,51 @@ export function CapacityExplorer({
             </label>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">Vehicle Category</span>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as VehicleCategory | "All")}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="All">All Categories (30 Demo Vehicles)</option>
+                <option value="Mini Truck">Mini Truck</option>
+                <option value="Pickup">Pickup</option>
+                <option value="Light/Medium Truck">Light/Medium Truck</option>
+                <option value="Heavy Truck">Heavy Truck</option>
+                <option value="Refrigerated">Refrigerated</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">Cargo Compatibility</span>
+              <select
+                value={compatFilter}
+                onChange={(e) => setCompatFilter(e.target.value)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="All">All Compatible Cargo</option>
+                <option value="Agricultural">Agricultural / Produce</option>
+                <option value="Textile">Textile Goods</option>
+                <option value="Temperature">Refrigerated / Food</option>
+                <option value="Industrial">Industrial / Machinery</option>
+                <option value="Retail">Retail / Cartons</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">Sort Results</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "score" | "price" | "capacity")}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="score">Best Match Score</option>
+                <option value="price">Lowest Illustrative Price</option>
+                <option value="capacity">Highest Available Capacity</option>
+              </select>
+            </label>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span>Quick corridors:</span>
@@ -353,44 +415,36 @@ export function CapacityExplorer({
                   <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-amber-soft px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber">
+                          DEMO DATA
+                        </span>
                         <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
                           <Sparkles size={12} /> {match.score}% Match
                         </span>
                         <span className="rounded-full bg-sky-soft px-2.5 py-0.5 text-xs font-semibold text-navy">
-                          {match.routeMatchType}
+                          {listing.vehicleCategory}
                         </span>
-                        {listing.isReturnTrip && (
-                          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success">
-                            Return-Load Opportunity
-                          </span>
-                        )}
-                        <span className="text-xs text-muted-foreground">{listing.corridorTag}</span>
+                        <span className="text-xs font-semibold text-muted-foreground">{listing.id}</span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 font-display text-lg font-extrabold text-navy">
-                        <span>{listing.from}</span>
+                        <span>{listing.from}, {listing.fromState}</span>
                         <ArrowRight size={16} className="text-primary" />
-                        <span>{listing.to}</span>
+                        <span>{listing.to}, {listing.toState}</span>
                         <span className="text-sm font-semibold text-muted-foreground">
-                          · {listing.transporter} ({listing.type})
+                          · {listing.vehicleName} ({listing.transporter})
                         </span>
                       </div>
 
                       <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1">
-                          <Truck size={13} /> {listing.vehicleNumber}
+                          <Weight size={13} /> {listing.capacityKg} kg free ({listing.availablePct}% of {listing.totalCapacityKg} kg)
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <CalendarDays size={13} /> Departs {listing.date} at {listing.when}
+                          <Clock3 size={13} /> {listing.estimatedDuration}
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <Clock3 size={13} /> Est. Arrival: {listing.estimatedArrival}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Weight size={13} /> {listing.capacityKg} kg / {listing.volumeM3} m³ free
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-success">
-                          <ShieldCheck size={13} /> {listing.reliabilityScore}% reliability (demo)
+                          <Package size={13} /> {listing.cargoCompatibility.join(", ")}
                         </span>
                       </div>
 
@@ -416,15 +470,20 @@ export function CapacityExplorer({
                           {t.findCapacity.estTitle}
                         </p>
                         <p className="font-display text-2xl font-extrabold text-navy">
-                          {formatCurrency(match.estimatedCostInr)}
+                          {formatCurrency(listing.illustrativePriceInr)}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formatCurrency(listing.ratePerKg)}/kg × {formatNumber(parsedWeight)} kg
+                          {listing.status} · Demo
                         </p>
                       </div>
-                      <Button onClick={() => setBookingTarget(match)}>
-                        {t.findCapacity.bookCapacity} <ArrowRight size={15} />
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setDetailTarget(listing)}>
+                          Details
+                        </Button>
+                        <Button size="sm" onClick={() => setBookingTarget(match)}>
+                          {t.findCapacity.bookCapacity} <ArrowRight size={15} />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -433,6 +492,36 @@ export function CapacityExplorer({
           </div>
         )}
       </div>
+
+      <Dialog open={detailTarget !== null} onOpenChange={(open) => { if (!open) setDetailTarget(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl">
+              {detailTarget?.id} · {detailTarget?.vehicleName}
+            </DialogTitle>
+            <DialogDescription>
+              DEMO DATA listing — illustrative capacity, pricing, and schedule only.
+            </DialogDescription>
+          </DialogHeader>
+          {detailTarget && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-md border border-border bg-panel p-4 space-y-1.5">
+                <p><strong>Route:</strong> {detailTarget.from}, {detailTarget.fromState} → {detailTarget.to}, {detailTarget.toState} ({detailTarget.region} India)</p>
+                <p><strong>Demo Owner:</strong> {detailTarget.transporter} (Not a verified carrier)</p>
+                <p><strong>Category:</strong> {detailTarget.vehicleCategory} ({detailTarget.type})</p>
+                <p><strong>Capacity:</strong> {detailTarget.capacityKg} kg available ({detailTarget.availablePct}% of {detailTarget.totalCapacityKg} kg total)</p>
+                <p><strong>Departure:</strong> {detailTarget.date} at {detailTarget.when} · Est. Duration: {detailTarget.estimatedDuration}</p>
+                <p><strong>Cargo Compatibility:</strong> {detailTarget.cargoCompatibility.join(", ")}</p>
+                <p><strong>Illustrative Price:</strong> {formatCurrency(detailTarget.illustrativePriceInr)} (Demo estimate)</p>
+                <p><strong>Status:</strong> {detailTarget.status}</p>
+              </div>
+              <div className="flex justify-end">
+                <Button variant="outline" onClick={() => setDetailTarget(null)}>Close</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={bookingTarget !== null} onOpenChange={(open) => { if (!open) setBookingTarget(null); }}>
         <DialogContent className="max-w-lg">

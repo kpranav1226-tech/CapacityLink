@@ -1,4 +1,4 @@
-import type { CargoCategory, Listing, ShipmentRequest } from "./listings";
+import type { CargoCategory, Listing, ShipmentRequest, VehicleCategory } from "./listings";
 
 export type MatchQuery = {
   from: string;
@@ -8,6 +8,9 @@ export type MatchQuery = {
   weightKg: number;
   volumeM3: number;
   specialRequirements?: string;
+  vehicleCategory?: VehicleCategory;
+  minAvailablePct?: number;
+  maxTotalCapacityKg?: number;
 };
 
 export type MatchResult = {
@@ -82,9 +85,12 @@ export function matchCapacity(query: MatchQuery, availableListings: Listing[]): 
   const results: MatchResult[] = [];
 
   for (const listing of availableListings) {
-    // 1. Hard capacity filters: never return vehicles that cannot carry the shipment
+    // 1. Hard capacity & category filters: never return vehicles that cannot carry the shipment
     if (listing.capacityKg < query.weightKg) continue;
     if (listing.volumeM3 < query.volumeM3) continue;
+    if (query.vehicleCategory && listing.vehicleCategory !== query.vehicleCategory) continue;
+    if (query.minAvailablePct !== undefined && listing.availablePct < query.minAvailablePct) continue;
+    if (query.maxTotalCapacityKg !== undefined && listing.totalCapacityKg >= query.maxTotalCapacityKg) continue;
 
     // 2. Hard cargo restriction check
     const restrictionCheck = isRestrictionCompatible(
@@ -94,11 +100,13 @@ export function matchCapacity(query: MatchQuery, availableListings: Listing[]): 
     );
     if (!restrictionCheck.ok) continue;
 
-    // 3. Route & corridor compatibility
+    // 3. Route, state & corridor compatibility
     const lFrom = normalizeCity(listing.from);
     const lTo = normalizeCity(listing.to);
-    const exactFrom = !qFrom || lFrom === qFrom || lFrom.includes(qFrom) || qFrom.includes(lFrom);
-    const exactTo = !qTo || lTo === qTo || lTo.includes(qTo) || qTo.includes(qTo);
+    const lFromState = listing.fromState.trim().toLowerCase();
+    const lToState = listing.toState.trim().toLowerCase();
+    const exactFrom = !qFrom || lFrom === qFrom || lFrom.includes(qFrom) || qFrom.includes(lFrom) || lFromState === qFrom || lFromState.includes(qFrom);
+    const exactTo = !qTo || lTo === qTo || lTo.includes(qTo) || qTo.includes(lTo) || lToState === qTo || lToState.includes(qTo);
     const nearFrom = exactFrom || isNearby(qFrom, lFrom);
     const nearTo = exactTo || isNearby(qTo, lTo);
 
@@ -123,7 +131,10 @@ export function matchCapacity(query: MatchQuery, availableListings: Listing[]): 
     const rateBonus = listing.ratePerKg <= 11 ? 5 : listing.ratePerKg <= 14 ? 3 : 1;
 
     const totalScore = Math.min(99, routeScore + dateScore + capacityScore + reliabilityScore + rateBonus);
-    const estimatedCostInr = Math.round(query.weightKg * listing.ratePerKg);
+    const estimatedCostInr =
+      listing.illustrativePriceInr && query.weightKg >= listing.capacityKg * 0.6
+        ? listing.illustrativePriceInr
+        : Math.round(query.weightKg * listing.ratePerKg);
 
     const reasons: string[] = [
       isExactRoute

@@ -10,9 +10,48 @@ import {
   type ShipmentStatus,
 } from "./listings";
 
-const STORAGE_KEY = "capacitylink-demo-state-v1";
+const STORAGE_KEY = "capacitylink-demo-state-v2";
 
-type NewVehicleInput = Omit<Listing, "id" | "reliabilityScore" | "corridorTag">;
+function deduplicateVehicles(list: Listing[]): Listing[] {
+  const seen = new Set<string>();
+  return list.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
+type NewVehicleInput = Omit<
+  Listing,
+  | "id"
+  | "reliabilityScore"
+  | "corridorTag"
+  | "vehicleName"
+  | "vehicleCategory"
+  | "fromState"
+  | "toState"
+  | "region"
+  | "estimatedDuration"
+  | "availablePct"
+  | "illustrativePriceInr"
+  | "cargoCompatibility"
+  | "status"
+  | "isDemo"
+> &
+  Partial<
+    Pick<
+      Listing,
+      | "vehicleName"
+      | "vehicleCategory"
+      | "fromState"
+      | "toState"
+      | "region"
+      | "estimatedDuration"
+      | "availablePct"
+      | "illustrativePriceInr"
+      | "cargoCompatibility"
+    >
+  >;
 type NewShipmentInput = Omit<ShipmentRequest, "id" | "createdAt">;
 type CreateBookingInput = {
   listing: Listing;
@@ -113,7 +152,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           bookings?: BookingRecord[];
           profile?: UserProfile;
         };
-        if (Array.isArray(parsed.vehicles) && parsed.vehicles.length > 0) setVehicles(parsed.vehicles);
+        if (Array.isArray(parsed.vehicles) && parsed.vehicles.length > 0) {
+          setVehicles(deduplicateVehicles(parsed.vehicles));
+        }
         if (Array.isArray(parsed.shipments)) setShipments(parsed.shipments);
         if (Array.isArray(parsed.bookings)) setBookings(parsed.bookings);
         if (parsed.profile && typeof parsed.profile === "object") setProfile({ ...EMPTY_PROFILE, ...parsed.profile });
@@ -144,10 +185,31 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         const created: Listing = {
           ...input,
           id: `CL-V${Math.floor(200 + Math.random() * 799)}`,
+          vehicleName: input.vehicleName ?? input.type,
+          vehicleCategory:
+            input.vehicleCategory ??
+            (input.type === "Refrigerated Van"
+              ? "Refrigerated"
+              : input.type === "Mini Truck"
+                ? "Mini Truck"
+                : input.type === "Pickup Van"
+                  ? "Pickup"
+                  : input.totalCapacityKg >= 10000
+                    ? "Heavy Truck"
+                    : "Light/Medium Truck"),
+          fromState: input.fromState ?? "India",
+          toState: input.toState ?? "India",
+          region: input.region ?? "South",
+          estimatedDuration: input.estimatedDuration ?? "6 hrs (est.)",
+          availablePct: input.availablePct ?? Math.round((input.capacityKg / Math.max(1, input.totalCapacityKg)) * 100),
+          illustrativePriceInr: input.illustrativePriceInr ?? input.capacityKg * input.ratePerKg,
+          cargoCompatibility: input.cargoCompatibility ?? ["General cargo", "Packaged goods"],
           reliabilityScore: 93,
           corridorTag: `${input.from}–${input.to} Corridor`,
+          status: "Demo Available",
+          isDemo: true,
         };
-        setVehicles((prev) => [created, ...prev]);
+        setVehicles((prev) => deduplicateVehicles([created, ...prev]));
         return created;
       },
       addShipment: (input) => {

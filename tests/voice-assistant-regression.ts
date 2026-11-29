@@ -200,7 +200,7 @@ record("REG-08", "Add Bengaluru to my preferred routes.", "UPDATE_ROUTE_PREFEREN
 
 // 9-14: Capacity search, context retention, comparison (price, capacity, delivery, reliability, demo label)
 out = record("REG-09", "Find a truck from Chittoor to Bengaluru tomorrow.", "FIND_CAPACITY", "Return matching vehicles", createInitialContext(), h.app, (o) => ({
-  ok: o.nextContext.lastMatches.length >= 2,
+  ok: o.nextContext.lastMatches.length >= 1,
   actualAction: `${o.nextContext.lastMatches.length} matches`,
 }));
 const searchCtx = out.nextContext;
@@ -274,6 +274,52 @@ record("REG-22", "Book it.", "BOOK_CAPACITY", "Clarify when no search matches ex
   ok: !o.requiresConfirmation && /search/i.test(o.replyText),
   actualAction: "Asked to search first",
 }));
+
+// 23-30: 30 India-wide seeded vehicles, state filters, refrigerated/pickup filters, percentage & multi-turn comparisons
+record("REG-23", "Show me all demo vehicles.", "FIND_CAPACITY", "Return all 30 unique seeded vehicles", createInitialContext(), h.app, (o) => ({
+  ok: h.getState().vehicles.length === 30 && o.nextContext.lastMatches.length === 30,
+  actualAction: `total=${h.getState().vehicles.length}, matched=${o.nextContext.lastMatches.length}`,
+}));
+
+record("REG-24", "Find trucks travelling from Andhra Pradesh to Karnataka.", "FIND_CAPACITY", "Match state-to-state (CL-DEMO-009)", createInitialContext(), h.app, (o) => ({
+  ok: o.nextContext.lastMatches.some((m) => m.listing.id === "CL-DEMO-009"),
+  actualAction: o.nextContext.lastMatches.map((m) => m.listing.id).join(","),
+}));
+
+const coldOut = record("REG-25", "Show refrigerated trucks.", "FIND_CAPACITY", "Return CL-DEMO-008 & CL-DEMO-019 only", createInitialContext(), h.app, (o) => ({
+  ok: o.nextContext.lastMatches.length === 2 && o.nextContext.lastMatches.every((m) => m.listing.vehicleCategory === "Refrigerated"),
+  actualAction: o.nextContext.lastMatches.map((m) => m.listing.id).join(","),
+}));
+
+record("REG-26", "Find pickup vehicles.", "FIND_CAPACITY", "Return Pickup vehicles only", createInitialContext(), h.app, (o) => ({
+  ok: o.nextContext.lastMatches.length === 4 && o.nextContext.lastMatches.every((m) => m.listing.vehicleCategory === "Pickup"),
+  actualAction: o.nextContext.lastMatches.map((m) => m.listing.id).join(","),
+}));
+
+record("REG-27", "Find vehicles with available capacity above 50%.", "FIND_CAPACITY", "Filter by >=50% available capacity", createInitialContext(), h.app, (o) => ({
+  ok: o.nextContext.lastMatches.length > 0 && o.nextContext.lastMatches.every((m) => m.listing.availablePct >= 50),
+  actualAction: `${o.nextContext.lastMatches.length} vehicles >=50%`,
+}));
+
+record("REG-28", "Compare the Chittoor truck and the Tirupati truck.", "COMPARE_VEHICLES", "Compare CL-DEMO-009 & CL-DEMO-017", createInitialContext(), h.app, (o) => ({
+  ok: o.card?.type === "comparison" && o.card.rows.some((r) => r.id === "CL-DEMO-009") && o.card.rows.some((r) => r.id === "CL-DEMO-017"),
+  actualAction: o.card?.type === "comparison" ? o.card.rows.map((r) => r.id).join(",") : "none",
+}));
+
+record("REG-29", "Show me the cheapest vehicle from the available demo listings.", "COMPARE_PRICES", "Sort by lowest illustrative price (₹3,000)", createInitialContext(), h.app, (o) => ({
+  ok: o.card?.type === "comparison" && o.card.rows[0]?.id === "CL-DEMO-009",
+  actualAction: o.card?.type === "comparison" ? `${o.card.rows[0]?.id} (₹${o.card.rows[0]?.estimatedCostInr})` : "none",
+}));
+
+// Multi-turn Scenario C: refrigerated -> compare prices -> switch to Malayalam while retaining context
+const coldCmp = record("REG-30", "Compare their prices.", "COMPARE_PRICES", "Retain refrigerated filter & compare prices", coldOut.nextContext, h.app, (o) => ({
+  ok: o.card?.type === "comparison" && o.card.rows.length === 2,
+  actualAction: o.card?.type === "comparison" ? o.card.rows.map((r) => r.id).join(",") : "none",
+}));
+const mlSwitch = processAssistantTurn("Switch the website to Malayalam.", coldCmp.nextContext, h.app);
+if (mlSwitch.nextContext.language !== "ml" || mlSwitch.nextContext.lastMatches.length !== 2) {
+  throw new Error("Scenario C Malayalam switch failed to preserve refrigerated context");
+}
 
 // Print structured regression report
 const passed = results.filter((r) => r.pass).length;

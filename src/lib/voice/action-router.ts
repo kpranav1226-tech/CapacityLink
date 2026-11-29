@@ -293,19 +293,19 @@ function getMissingFields(p: UserProfile): string[] {
   return missing;
 }
 
-function buildComparisonRows(matches: MatchResult[], weightKg: number): ComparisonRow[] {
+function buildComparisonRows(matches: MatchResult[], _weightKg: number): ComparisonRow[] {
   return matches.slice(0, 4).map((m, i) => ({
     rank: i + 1,
     id: m.listing.id,
     transporter: m.listing.transporter,
-    vehicleType: m.listing.type,
+    vehicleType: m.listing.vehicleName || m.listing.type,
     route: `${m.listing.from} → ${m.listing.to}`,
     departure: `${m.listing.date} ${m.listing.when}`,
     estimatedArrival: m.listing.estimatedArrival,
     capacityKg: m.listing.capacityKg,
     volumeM3: m.listing.volumeM3,
     ratePerKg: m.listing.ratePerKg,
-    estimatedCostInr: Math.round(weightKg * m.listing.ratePerKg),
+    estimatedCostInr: m.listing.illustrativePriceInr,
     reliabilityDemo: m.listing.reliabilityScore,
     score: m.score,
   }));
@@ -562,17 +562,28 @@ export function processAssistantTurn(
     intent === "COMPARE_CAPACITY"
   ) {
     let pool: MatchResult[] = workingCtx.lastMatches;
-    if (pool.length === 0) {
-      const from = merged.from ?? "Chittoor";
-      const to = merged.to ?? "Bengaluru";
+    if (freshEntities.compareCities && freshEntities.compareCities.length >= 2) {
+      const citySet = new Set(freshEntities.compareCities.map((c) => c.toLowerCase()));
+      const cityVehicles = app.vehicles.filter((v) => citySet.has(v.from.toLowerCase()));
+      pool = cityVehicles.map((listing) => ({
+        listing,
+        score: listing.reliabilityScore,
+        estimatedCostInr: listing.illustrativePriceInr,
+        routeMatchType: "Exact Route",
+        reasons: [`Demo listing ${listing.id}: ${listing.from} → ${listing.to}`],
+      }));
+    } else if (pool.length === 0 || freshEntities.vehicleCategory) {
+      const from = merged.from ?? "";
+      const to = merged.to ?? "";
       pool = matchCapacity(
         {
           from,
           to,
           date: merged.date ?? "",
           cargoCategory: merged.cargoCategory ?? "General Parcels",
-          weightKg: merged.weightKg ?? 250,
-          volumeM3: merged.volumeM3 ?? 1.0,
+          weightKg: merged.weightKg ?? 100,
+          volumeM3: merged.volumeM3 ?? 0.4,
+          ...(freshEntities.vehicleCategory ? { vehicleCategory: freshEntities.vehicleCategory } : {}),
         },
         app.vehicles,
       );
@@ -589,7 +600,7 @@ export function processAssistantTurn(
     const weight = merged.weightKg ?? 250;
     const sorted = [...pool];
     if (intent === "COMPARE_PRICES" || freshEntities.sortBy === "price") {
-      sorted.sort((a, b) => a.listing.ratePerKg - b.listing.ratePerKg);
+      sorted.sort((a, b) => a.listing.illustrativePriceInr - b.listing.illustrativePriceInr);
     } else if (intent === "COMPARE_CAPACITY" || freshEntities.sortBy === "capacity") {
       sorted.sort((a, b) => b.listing.capacityKg - a.listing.capacityKg);
     } else if (intent === "COMPARE_TRANSPORTERS") {
@@ -600,24 +611,24 @@ export function processAssistantTurn(
 
     const rows = buildComparisonRows(sorted, weight);
     const top = rows[0]!;
-    let summaryText = `DEMO DATA comparison (${rows.length} options for ${weight} kg): `;
+    let summaryText = `DEMO DATA comparison (${rows.length} options): `;
     if (intent === "COMPARE_PRICES") {
-      summaryText += `Lowest illustrative estimate is ${top.transporter} (${top.vehicleType}) at ₹${top.ratePerKg}/kg (est. ₹${top.estimatedCostInr.toLocaleString("en-IN")}). Note: cheapest does not imply verified safety.`;
+      summaryText += `Lowest illustrative price is ${top.transporter} (${top.vehicleType}, ${top.id}) at ₹${top.estimatedCostInr.toLocaleString("en-IN")}. Note: cheapest does not imply verified safety.`;
     } else if (intent === "COMPARE_DELIVERY_ESTIMATES") {
       summaryText += `Earliest illustrative ETA is ${top.transporter} (${top.estimatedArrival}). These are demo estimates, not guaranteed delivery times.`;
     } else if (intent === "COMPARE_TRANSPORTERS") {
       summaryText += `Highest demo reliability score is ${top.transporter} (${top.reliabilityDemo}% demo rating). Live transporter verification is not enabled in demo mode.`;
     } else if (intent === "COMPARE_CAPACITY") {
-      summaryText += `Most available capacity is ${top.transporter} with ${top.capacityKg} kg / ${top.volumeM3} m³ free.`;
+      summaryText += `Most available capacity is ${top.transporter} (${top.id}) with ${top.capacityKg} kg free.`;
     } else {
-      summaryText += `#1 ${top.transporter} (₹${top.ratePerKg}/kg, ${top.capacityKg} kg free, ETA ${top.estimatedArrival})${rows[1] ? ` vs #2 ${rows[1].transporter} (₹${rows[1].ratePerKg}/kg, ${rows[1].capacityKg} kg free)` : ""}.`;
+      summaryText += `#1 ${top.transporter} (₹${top.estimatedCostInr.toLocaleString("en-IN")}, ${top.capacityKg} kg free)${rows[1] ? ` vs #2 ${rows[1].transporter} (₹${rows[1].estimatedCostInr.toLocaleString("en-IN")}, ${rows[1].capacityKg} kg free)` : ""}.`;
     }
 
     return {
       replyText: summaryText,
       intent,
       requiresConfirmation: false,
-      card: { type: "comparison", title: `Comparison (Demo Data · ${weight} kg)`, rows },
+      card: { type: "comparison", title: `Comparison (Demo Data)`, rows },
       nextContext: { ...workingCtx, lastIntent: intent, lastMatches: sorted },
     };
   }
@@ -668,7 +679,16 @@ export function processAssistantTurn(
   if (intent === "FIND_CAPACITY" || intent === "MATCH_SHIPMENT") {
     const from = merged.from ?? "";
     const to = merged.to ?? "";
-    if (!to && !from && !merged.weightKg) {
+    const hasFilter = Boolean(
+      from ||
+        to ||
+        merged.weightKg ||
+        merged.vehicleCategory ||
+        merged.minAvailablePct ||
+        merged.maxTotalCapacityKg ||
+        /\b(all|demo|show)\b/i.test(rawText),
+    );
+    if (!hasFilter) {
       return {
         replyText: msgAskMissing(nextLang, ["origin city", "destination city"]),
         intent,
@@ -686,15 +706,18 @@ export function processAssistantTurn(
         date: merged.date ?? "",
         cargoCategory: merged.cargoCategory ?? "General Parcels",
         weightKg: merged.weightKg ?? 100,
-        volumeM3: merged.volumeM3 ?? 0.5,
+        volumeM3: merged.volumeM3 ?? 0.4,
+        ...(merged.vehicleCategory ? { vehicleCategory: merged.vehicleCategory } : {}),
+        ...(merged.minAvailablePct !== undefined ? { minAvailablePct: merged.minAvailablePct } : {}),
+        ...(merged.maxTotalCapacityKg !== undefined ? { maxTotalCapacityKg: merged.maxTotalCapacityKg } : {}),
       },
       app.vehicles,
     );
 
-    const routeLabelFrom = searchFrom || "any origin";
-    const routeLabelTo = searchTo || "any destination";
+    const routeLabelFrom = searchFrom || "all India origins";
+    const routeLabelTo = searchTo || "all destinations";
     return {
-      replyText: msgMatchesFound(nextLang, matches.length, routeLabelFrom, routeLabelTo),
+      replyText: msgMatchesFound(nextLang, matches.length, routeLabelFrom, routeLabelTo, merged.weightKg),
       intent,
       requiresConfirmation: false,
       ...(matches.length > 0 ? { card: { type: "matches" as const, title: `${routeLabelFrom} → ${routeLabelTo}`, matches } } : {}),

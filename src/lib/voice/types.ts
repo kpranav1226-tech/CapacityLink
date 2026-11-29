@@ -1,4 +1,4 @@
-import type { BookingRecord, CargoCategory, Listing, ShipmentRequest, VehicleType } from "@/lib/listings";
+import type { BookingRecord, CargoCategory, Listing, ShipmentRequest, VehicleCategory, VehicleType } from "@/lib/listings";
 import type { UserProfile } from "@/lib/demo-store";
 import type { MatchResult } from "@/lib/matching";
 
@@ -84,6 +84,10 @@ export type ExtractedEntities = {
   routeCity?: string;
   comparisonCriteria?: "price" | "capacity" | "delivery" | "reliability" | "general";
   sortBy?: "price" | "capacity" | "delivery";
+  vehicleCategory?: VehicleCategory;
+  minAvailablePct?: number;
+  maxTotalCapacityKg?: number;
+  compareCities?: string[];
 };
 
 export type PendingConfirmation = {

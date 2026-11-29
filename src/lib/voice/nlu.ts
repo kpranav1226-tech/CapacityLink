@@ -1,17 +1,61 @@
-import type { CargoCategory, VehicleType } from "@/lib/listings";
+import type { CargoCategory, VehicleCategory, VehicleType } from "@/lib/listings";
 import type { AssistantIntent, ConversationContext, ExtractedEntities, SupportedLanguage } from "./types";
 
 const CITY_ALIASES: Array<{ canonical: string; patterns: RegExp[] }> = [
-  { canonical: "Chittoor", patterns: [/\bchittoor\b/i, /\bchittor\b/i, /చిత్తూరు/, /चित्तूर/] },
-  { canonical: "Bengaluru", patterns: [/\bbengaluru\b/i, /\bbangalore\b/i, /\bblr\b/i, /బెంగళూరు/, /बेंगलुरु/, /बैंगलोर/, /ಬೆಂಗಳೂರು/, /பெங்களூரு/] },
-  { canonical: "Tirupati", patterns: [/\btirupati\b/i, /\bthirupati\b/i, /తిరుపతి/, /तिरुपति/] },
-  { canonical: "Chennai", patterns: [/\bchennai\b/i, /\bmadras\b/i, /చెన్నై/, /चेन्नई/, /சென்னை/] },
-  { canonical: "Hyderabad", patterns: [/\bhyderabad\b/i, /\bhyd\b/i, /హైదరాబాద్/, /हैदराबाद/] },
-  { canonical: "Vijayawada", patterns: [/\bvijayawada\b/i, /విజయవాడ/, /विजयवाड़ा/] },
-  { canonical: "Mumbai", patterns: [/\bmumbai\b/i, /\bbombay\b/i, /ముంబై/, /मुंबई/] },
-  { canonical: "Pune", patterns: [/\bpune\b/i, /పుణె/, /पुणे/] },
+  { canonical: "Chittoor", patterns: [/\bchittoor\b/i, /\bchittor\b/i, /చిత్తూరు/, /चित्तूर/, /சித்தூர்/, /ಚಿತ್ತೂರು/, /ചിറ്റൂർ/, /चित्तूर/] },
+  { canonical: "Bengaluru", patterns: [/\bbengaluru\b/i, /\bbangalore\b/i, /\bblr\b/i, /బెంగళూరు/, /बेंगलुरु/, /बैंगलोर/, /ಬೆಂಗಳೂರು/, /பெங்களூர்/, /ബെംഗളൂരു/, /बेंगळुरू/] },
+  { canonical: "Tirupati", patterns: [/\btirupati\b/i, /\bthirupati\b/i, /తిరుపతి/, /तिरुपति/, /திருப்பதி/, /ತಿರುಪತಿ/, /തിരുപ്പതി/, /तिरुपती/] },
+  { canonical: "Chennai", patterns: [/\bchennai\b/i, /\bmadras\b/i, /చెన్నై/, /चेन्नई/, /சென்னை/, /ಚೆನ್ನೈ/, /ചെന്നൈ/, /चेन्नई/] },
+  { canonical: "Hyderabad", patterns: [/\bhyderabad\b/i, /\bhyd\b/i, /హైదరాబాద్/, /हैदराबाद/, /ஹைதராபாத்/, /ಹೈದರಾಬಾದ್/, /ഹൈദരാബാദ്/, /हैदराबाद/] },
+  { canonical: "Vijayawada", patterns: [/\bvijayawada\b/i, /విజయవాడ/, /विजयवाड़ा/, /விஜயவாடா/, /ವಿಜಯವಾಡ/, /വിജയവാഡ/, /विजयवाडा/] },
+  { canonical: "Mumbai", patterns: [/\bmumbai\b/i, /\bbombay\b/i, /ముంబై/, /मुंबई/, /மும்பை/, /ಮುಂಬೈ/, /മുംബൈ/, /मुंबई/] },
+  { canonical: "Pune", patterns: [/\bpune\b/i, /పుణె/, /पुणे/, /புனே/, /ಪುಣೆ/, /പൂനെ/, /पुणे/] },
   { canonical: "Delhi", patterns: [/\bdelhi\b/i, /\bnew delhi\b/i, /దిల్లీ/, /ఢిల్లీ/, /दिल्ली/] },
   { canonical: "Ahmedabad", patterns: [/\bahmedabad\b/i, /అహ్మదాబాద్/, /अहमदाबाद/] },
+  { canonical: "Jaipur", patterns: [/\bjaipur\b/i] },
+  { canonical: "Kolkata", patterns: [/\bkolkata\b/i, /\bcalcutta\b/i] },
+  { canonical: "Bhubaneswar", patterns: [/\bbhubaneswar\b/i] },
+  { canonical: "Kochi", patterns: [/\bkochi\b/i, /\bcochin\b/i] },
+  { canonical: "Lucknow", patterns: [/\blucknow\b/i] },
+  { canonical: "Guwahati", patterns: [/\bguwahati\b/i] },
+  { canonical: "Siliguri", patterns: [/\bsiliguri\b/i] },
+  { canonical: "Nagpur", patterns: [/\bnagpur\b/i] },
+  { canonical: "Bhopal", patterns: [/\bbhopal\b/i] },
+  { canonical: "Coimbatore", patterns: [/\bcoimbatore\b/i] },
+  { canonical: "Madurai", patterns: [/\bmadurai\b/i] },
+  { canonical: "Visakhapatnam", patterns: [/\bvisakhapatnam\b/i, /\bvizag\b/i] },
+  { canonical: "Surat", patterns: [/\bsurat\b/i] },
+  { canonical: "Vadodara", patterns: [/\bvadodara\b/i] },
+  { canonical: "Patna", patterns: [/\bpatna\b/i] },
+  { canonical: "Ranchi", patterns: [/\branchi\b/i] },
+  { canonical: "Chandigarh", patterns: [/\bchandigarh\b/i] },
+  { canonical: "Nashik", patterns: [/\bnashik\b/i] },
+  { canonical: "Mysuru", patterns: [/\bmysuru\b/i, /\bmysore\b/i] },
+  { canonical: "Raipur", patterns: [/\braipur\b/i] },
+  { canonical: "Mangaluru", patterns: [/\bmangaluru\b/i, /\bmangalore\b/i] },
+  { canonical: "Amritsar", patterns: [/\bamritsar\b/i] },
+  { canonical: "Ludhiana", patterns: [/\bludhiana\b/i] },
+  { canonical: "Kanpur", patterns: [/\bkanpur\b/i] },
+  { canonical: "Varanasi", patterns: [/\bvaranasi\b/i] },
+  { canonical: "Salem", patterns: [/\bsalem\b/i] },
+  { canonical: "Jodhpur", patterns: [/\bjodhpur\b/i] },
+  { canonical: "Guntur", patterns: [/\bguntur\b/i, /గుంటూరు/, /गुंटूर/, /குண்டூர்/, /ಗುಂಟೂರು/, /ഗുണ്ടൂർ/, /गुंटूर/] },
+  { canonical: "Indore", patterns: [/\bindore\b/i] },
+  { canonical: "Cuttack", patterns: [/\bcuttack\b/i] },
+  { canonical: "Anantapur", patterns: [/\banantapur\b/i, /అనంతపురం/, /अनंतपुर/, /அனந்தபூர்/, /ಅನಂತಪುರ/, /അനന്തപൂർ/, /अनंतपूर/] },
+  // States
+  { canonical: "Andhra Pradesh", patterns: [/\bandhra pradesh\b/i] },
+  { canonical: "Karnataka", patterns: [/\bkarnataka\b/i] },
+  { canonical: "Tamil Nadu", patterns: [/\btamil nadu\b/i] },
+  { canonical: "Telangana", patterns: [/\btelangana\b/i] },
+  { canonical: "Maharashtra", patterns: [/\bmaharashtra\b/i] },
+  { canonical: "Gujarat", patterns: [/\bgujarat\b/i] },
+  { canonical: "Kerala", patterns: [/\bkerala\b/i] },
+  { canonical: "Rajasthan", patterns: [/\brajasthan\b/i] },
+  { canonical: "Uttar Pradesh", patterns: [/\buttar pradesh\b/i] },
+  { canonical: "West Bengal", patterns: [/\bwest bengal\b/i] },
+  { canonical: "Odisha", patterns: [/\bodisha\b/i] },
+  { canonical: "Punjab", patterns: [/\bpunjab\b/i] },
 ];
 
 export function detectLanguage(text: string, fallback: SupportedLanguage = "en"): SupportedLanguage {
@@ -254,6 +298,28 @@ export function extractEntities(text: string): ExtractedEntities {
     entities.comparisonCriteria = "general";
   }
 
+  // Vehicle category & capacity percentage/total filters
+  if (/\b(refrigerated|cold|reefer)\b/i.test(lower) || /(శీతలీకరణ|रेफ्रिजरेटेड|குளிரூட்டப்பட்ட|ರೆಫ್ರಿಜರೇಟೆಡ್|റഫ്രിജറേറ്റഡ്)/.test(text)) {
+    entities.vehicleCategory = "Refrigerated";
+  } else if (/\bmini\s*truck\b/i.test(lower)) {
+    entities.vehicleCategory = "Mini Truck";
+  } else if (/\bpickup\b/i.test(lower) || /(పికప్|पिकअप|பிக்கப்|ಪಿಕಪ್|പിക്കപ്പ്)/.test(text)) {
+    entities.vehicleCategory = "Pickup";
+  } else if (/\bheavy\s*truck\b/i.test(lower)) {
+    entities.vehicleCategory = "Heavy Truck";
+  } else if (/\bmedium\b/i.test(lower)) {
+    entities.vehicleCategory = "Light/Medium Truck";
+  }
+
+  const pctMatch = text.match(/(\d+)\s*%/);
+  if (pctMatch?.[1]) entities.minAvailablePct = Number(pctMatch[1]);
+
+  if (/\bbelow\s*5\s*ton/i.test(lower)) entities.maxTotalCapacityKg = 5000;
+
+  if (/\bcompare\b/i.test(lower) && cities.length >= 1) {
+    entities.compareCities = cities.map((c) => c.city);
+  }
+
   return entities;
 }
 
@@ -421,13 +487,15 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
     return "POST_SHIPMENT";
   }
 
-  // 14. Find capacity
+  // 14. Find capacity (also handles "Show all demo vehicles", "Show refrigerated trucks", "all vehicles in Tamil Nadu")
   if (
-    /\b(find|search|available|need|show|looking for|chahiye|kaavali)\b/i.test(lower) ||
+    /\b(find|search|available|need|show|looking for|chahiye|kaavali|demo vehicles)\b/i.test(lower) ||
+    /(చూపించండి|వెతకండి|కావాలి|दिखाइए|ढूँढिए|चाहिए|காட்டுங்கள்|தேடுங்கள்|ತೋರಿಸಿ|ಹುಡುಕಿ|കാണിക്കൂ|കണ്ടെത്തൂ|दाखवा|शोधा)/.test(text) ||
     entities.from ||
     entities.to ||
     entities.weightKg ||
-    entities.volumeM3
+    entities.volumeM3 ||
+    entities.vehicleCategory
   ) {
     // Context continuation: e.g. "Actually 300 kg"
     if (ctx.lastIntent === "POST_SHIPMENT" && !/\b(find|search)\b/i.test(lower)) {

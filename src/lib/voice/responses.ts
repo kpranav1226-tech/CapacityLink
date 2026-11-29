@@ -29,26 +29,34 @@ export function msgAskMissing(lang: L, fields: string[]): string {
   });
 }
 
-export function msgMatchesFound(lang: L, count: number, from: string, to: string): string {
+export function msgMatchesFound(lang: L, count: number, from: string, to: string, weightKg?: number): string {
   if (count === 0) {
     return t(lang, {
-      en: `I couldn't find a compatible vehicle from ${from} to ${to} in the current demo listings. You can adjust weight/date or post a shipment request.`,
-      te: `ప్రస్తుత డెమో లిస్టింగ్‌లలో ${from} నుంచి ${to} కు సరిపోయే వాహనం దొరకలేదు. బరువు/తేదీ మార్చవచ్చు లేదా షిప్‌మెంట్ పోస్ట్ చేయవచ్చు.`,
-      hi: `मौजूदा डेमो लिस्टिंग में ${from} से ${to} के लिए कोई उपयुक्त वाहन नहीं मिला। आप वज़न/तारीख बदल सकते हैं या शिपमेंट पोस्ट कर सकते हैं।`,
-      ta: `தற்போதைய டெமோ பட்டியலில் ${from} இலிருந்து ${to} செல்லும் பொருத்தமான வாகனம் இல்லை.`,
-      kn: `ಪ್ರಸ್ತುತ ಡೆಮೊ ಪಟ್ಟಿಯಲ್ಲಿ ${from} ನಿಂದ ${to} ಗೆ ಹೊಂದಿಕೊಳ್ಳುವ ವಾಹನ ಸಿಗಲಿಲ್ಲ.`,
-      ml: `നിലവിലെ ഡെമോ ലിസ്റ്റിംഗിൽ ${from}-ൽ നിന്ന് ${to}-ലേക്ക് അനുയോജ്യമായ വാഹനം കണ്ടെത്താനായില്ല.`,
-      mr: `सध्याच्या डेमो यादीत ${from} ते ${to} साठी योग्य वाहन सापडले नाही.`,
+      en: `I couldn't find a compatible demo vehicle from ${from} to ${to} in the current listings. You can adjust the weight or date, or post a shipment request.`,
+      te: `ప్రస్తుత డెమో లిస్టింగ్‌లలో ${from} నుంచి ${to} కు సరిపోయే వాహనం దొరకలేదు. బరువు లేదా తేదీ మార్చవచ్చు లేదా షిప్‌మెంట్ పోస్ట్ చేయవచ్చు.`,
+      hi: `मौजूदा डेमो लिस्टिंग में ${from} से ${to} के लिए कोई उपयुक्त वाहन नहीं मिला। आप वज़न या तारीख बदल सकते हैं या शिपमेंट पोस्ट कर सकते हैं।`,
+      ta: `தற்போதைய டெமோ பட்டியலில் ${from} இலிருந்து ${to} செல்லும் பொருத்தமான வாகனம் இல்லை. எடை அல்லது தேதியை மாற்றி முயற்சிக்கலாம்.`,
+      kn: `ಪ್ರಸ್ತುತ ಡೆಮೊ ಪಟ್ಟಿಯಲ್ಲಿ ${from} ನಿಂದ ${to} ಗೆ ಹೊಂದಿಕೊಳ್ಳುವ ವಾಹನ ಸಿಗಲಿಲ್ಲ. ತೂಕ ಅಥವಾ ದಿನಾಂಕವನ್ನು ಬದಲಿಸಿ ನೋಡಬಹುದು.`,
+      ml: `നിലവിലെ ഡെമോ ലിസ്റ്റിംഗിൽ ${from}-ൽ നിന്ന് ${to}-ലേക്ക് അനുയോജ്യമായ വാഹനം കണ്ടെത്താനായില്ല. ഭാരം അല്ലെങ്കിൽ തീയതി മാറ്റി നോക്കാം.`,
+      mr: `सध्याच्या डेमो यादीत ${from} ते ${to} साठी योग्य वाहन सापडले नाही. तुम्ही वजन किंवा तारीख बदलून पाहू शकता.`,
     });
   }
+  const wtEn = weightKg ? ` for ${weightKg} kg` : "";
+  const wtTe = weightKg ? ` ${weightKg} కిలోల సరుకు పంపడానికి` : "";
+  const wtHi = weightKg ? ` ${weightKg} किलो सामान ले जाने के लिए` : "";
+  const wtTa = weightKg ? ` ${weightKg} கிலோ சரக்கை எடுத்துச் செல்ல` : "";
+  const wtKn = weightKg ? ` ${weightKg} ಕೆಜಿ ಸರಕು ಸಾಗಿಸಲು` : "";
+  const wtMl = weightKg ? ` ${weightKg} കിലോ ചരക്ക് കൊണ്ടുപോകാൻ` : "";
+  const wtMr = weightKg ? ` ${weightKg} किलो माल वाहून नेण्यासाठी` : "";
+
   return t(lang, {
-    en: `I found ${count} compatible demo vehicle${count === 1 ? "" : "s"} from ${from} to ${to}. You can review them below or say "book the first one".`,
-    te: `${from} నుంచి ${to} కు ${count} సరిపోయే డెమో వాహనాలు దొరికాయి. వివరాలు కింద చూడండి లేదా "మొదటిదాన్ని బుక్ చేయండి" అని చెప్పండి.`,
-    hi: `${from} से ${to} के लिए ${count} उपयुक्त डेमो वाहन मिले हैं। नीचे देखें या कहें "पहला बुक करो"।`,
-    ta: `${from} இலிருந்து ${to} செல்ல ${count} பொருத்தமான டெமோ வாகனங்கள் கிடைத்துள்ளன.`,
-    kn: `${from} ನಿಂದ ${to} ಗೆ ${count} ಹೊಂದಿಕೊಳ್ಳುವ ಡೆಮೊ ವಾಹನಗಳು ಸಿಕ್ಕಿವೆ.`,
-    ml: `${from}-ൽ നിന്ന് ${to}-ലേക്ക് ${count} അനുയോജ്യമായ ഡെമോ വാഹനങ്ങൾ കണ്ടെത്തി.`,
-    mr: `${from} ते ${to} साठी ${count} योग्य डेमो वाहने सापडली आहेत.`,
+    en: `Sure. I found ${count} compatible demo vehicle${count === 1 ? "" : "s"} from ${from} to ${to}${wtEn}. You can review the options below or say "book the first one".`,
+    te: `సరే. ${from} నుంచి ${to} కు${wtTe} ${count} సరిపోయే డెమో వాహనాలు దొరికాయి. కింద ఉన్న ఆప్షన్లను చూడండి లేదా "మొదటిదాన్ని బుక్ చేయండి" అని చెప్పండి.`,
+    hi: `ठीक है, ${from} से ${to} के लिए${wtHi} ${count} उपयुक्त डेमो वाहन मिले हैं। उपलब्ध विकल्प नीचे देखें या कहें "पहला बुक करो"।`,
+    ta: `சரி, ${from} இலிருந்து ${to} செல்ல${wtTa} ${count} பொருத்தமான டெமோ வாகனங்கள் கிடைத்துள்ளன. கீழே உள்ள விருப்பங்களைப் பாருங்கள்.`,
+    kn: `ಸರಿ, ${from} ನಿಂದ ${to} ಗೆ${wtKn} ${count} ಹೊಂದಿಕೊಳ್ಳುವ ಡೆಮೊ ವಾಹನಗಳು ಸಿಕ್ಕಿವೆ. ಲಭ್ಯವಿರುವ ಆಯ್ಕೆಗಳನ್ನು ಕೆಳಗೆ ನೋಡಿ.`,
+    ml: `ശരി, ${from}-ൽ നിന്ന് ${to}-ലേക്ക്${wtMl} ${count} അനുയോജ്യമായ ഡെമോ വാഹനങ്ങൾ കണ്ടെത്തി. ലഭ്യമായ വാഹനങ്ങൾ താഴെ കാണാം.`,
+    mr: `ठीक आहे, ${from} हून ${to} ला${wtMr} ${count} योग्य डेमो वाहने सापडली आहेत. उपलब्ध पर्याय खाली पहा.`,
   });
 }
 
