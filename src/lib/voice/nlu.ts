@@ -110,6 +110,8 @@ function extractSelectionIndex(text: string): number | undefined {
 
 function extractTargetPage(text: string): string | undefined {
   const lower = text.toLowerCase();
+  if (/\b(settings|account settings)\b/.test(lower) && /\b(open|go|show|page)\b/.test(lower)) return "/settings";
+  if (/\b(profile page|open profile)\b/.test(lower)) return "/profile";
   if (/\b(dashboard|my bookings|bookings|tracking)\b/.test(lower)) return "/dashboard";
   if (/\b(reverse[- ]?load|return[- ]?load)\b/.test(lower) && /\b(open|go|show|page)\b/.test(lower)) return "/dashboard";
   if (/\b(list capacity|list my truck|transporter listing)\b/.test(lower) && /\b(open|go|show|page)\b/.test(lower)) return "/list-capacity";
@@ -199,6 +201,59 @@ export function extractEntities(text: string): ExtractedEntities {
   const targetLanguage = extractLanguageSwitch(text);
   if (targetLanguage) entities.targetLanguage = targetLanguage;
 
+  // Profile & contact entities
+  const emailMatch = text.match(/\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/);
+  if (emailMatch?.[1]) entities.email = emailMatch[1];
+
+  const phoneMatch = text.match(/(?:\+91[\s-]?)?(\d{10})\b/);
+  if (phoneMatch?.[1]) entities.phone = phoneMatch[1];
+
+  const nameMatch = text.match(/\bmy name is\s+([a-zA-Z][a-zA-Z\s]{1,30})(?:[.,]|$)/i);
+  if (nameMatch?.[1]) entities.userName = nameMatch[1].replace(/[,.;!?]+$/, "").trim();
+
+  const bizMatch = text.match(/\bbusiness name (?:to|is)\s+([a-zA-Z0-9][a-zA-Z0-9\s&.-]{1,40})(?:[.,]|$)/i);
+  if (bizMatch?.[1]) entities.businessName = bizMatch[1].replace(/[,.;!?]+$/, "").trim();
+
+  const addrMatch = text.match(/\b(?:address|location) (?:to|is)\s+([^.,]{2,50})/i);
+  if (addrMatch?.[1]) {
+    if (/address/i.test(text)) entities.address = addrMatch[1].trim();
+    else entities.location = addrMatch[1].trim();
+  }
+
+  const lower = text.toLowerCase();
+  if (/\b(transporter|truck owner|transport company)\b/.test(lower) || /(ట్రాన్స్పోర్టర్|ట్రక్ యజమాని|ट्रांसपोर्टर|ट्रक मालिक)/.test(text)) {
+    entities.profileType = "transporter";
+  } else if (/\b(business profile|business account)\b/.test(lower) || /(బిజినెస్ ప్రొఫైల్|बिजनेस प्रोफाइल)/.test(text)) {
+    entities.profileType = "business";
+  } else if (/\b(customer|shipper)\b/.test(lower) || /(కస్టమర్|ग्राहक)/.test(text)) {
+    entities.profileType = "customer";
+  }
+
+  // Route preference add/remove
+  if (/\b(add|జోడించండి|जोड़िए|pannunga)\b/i.test(text) && cities.length === 1 && /\b(route|routes|profile|ప్రొఫైల్|प्रोफाइल|మార్గాల)\b/i.test(text)) {
+    entities.routeAction = "add";
+    entities.routeCity = cities[0]!.city;
+  } else if (/\b(remove|తొలగించండి|हटाइए|remove pannunga)\b/i.test(text) && cities.length === 1) {
+    entities.routeAction = "remove";
+    entities.routeCity = cities[0]!.city;
+  }
+
+  // Comparison criteria & sorting
+  if (/\b(cheapest|lowest.*price|price difference|compare.*price|prices)\b/i.test(lower)) {
+    entities.comparisonCriteria = "price";
+    if (/\bsort\b/i.test(lower)) entities.sortBy = "price";
+  } else if (/\b(delivery|earliest|eta|delivery time)\b/i.test(lower)) {
+    entities.comparisonCriteria = "delivery";
+    if (/\bsort\b/i.test(lower)) entities.sortBy = "delivery";
+  } else if (/\b(reliable|reliability|rating|ratings|verified)\b/i.test(lower)) {
+    entities.comparisonCriteria = "reliability";
+  } else if (/\b(most.*capacity|compare.*capacit|sufficient capacity|sort.*capacity)\b/i.test(lower)) {
+    entities.comparisonCriteria = "capacity";
+    if (/\bsort\b/i.test(lower)) entities.sortBy = "capacity";
+  } else if (/\b(compare|difference|differences|comparison)\b/i.test(lower)) {
+    entities.comparisonCriteria = "general";
+  }
+
   return entities;
 }
 
@@ -238,8 +293,61 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
   }
 
   // 3. Explicit navigation
-  if (entities.targetPage && /\b(open|go to|show|navigate|take me)\b/i.test(lower)) {
+  if (entities.targetPage && /\b(open|go to|show|navigate|take me|chupinchu|open cheyyi|open karo|open pannunga)\b/i.test(lower)) {
     return "NAVIGATION";
+  }
+
+  // 3b. Profile & Fleet Management Intents
+  if (/\b(profile|account|ప్రొఫైల్|प्रोफाइल|अकाउंट|అకౌంట్)\b/i.test(text) || /\b(register as|truck owner|ట్రక్ యజమాని|ट्रक मालिक|రిజిస్టర్|रजिस्टर)\b/i.test(text)) {
+    if (/\b(show|view|what information is in|complete|missing|verification status|details|chupinchu|dikhao|kaamikunga|చూపించండి|दिखाइए|ఏ వివరాలు|कौन-कौन सी|పూర్తయిందా|अधूरी|बाकी)\b/i.test(text)) {
+      return "VIEW_PROFILE";
+    }
+    if (/\b(create|set up|setup|register|make|banana|సృష్టించండి|सृष्‍टించండి|बनाइए|बनाना|కస్టమర్గా|ట్రాన్స్పోర్టర్గా|रजिस्टर)\b/i.test(text)) {
+      return "CREATE_PROFILE";
+    }
+    if (/\b(add.*truck|another truck|register.*vehicle|add.*vehicle|వాహనాన్ని రిజిస్టర్|మరో ట్రక్|एक और ट्रक|जोड़िए)\b/i.test(text) && /\b(truck|vehicle|ట్రక్|ట్రక్కు|ट्रक|वाहन)\b/i.test(text)) {
+      return "ADD_VEHICLE";
+    }
+    if (/\b(remove|delete|తొలగించండి|हटाइए)\b/i.test(text) && /\b(truck|vehicle|ట్రక్|ट्रक|వాహన)\b/i.test(text)) {
+      return "REMOVE_VEHICLE";
+    }
+    if (entities.routeAction || /\b(route|routes|మార్గాల|रूट)\b/i.test(text)) {
+      return "UPDATE_ROUTE_PREFERENCES";
+    }
+    if (/\b(phone|email|contact|ఫోన్|ఇమెయిల్|फोन|ईमेल)\b/i.test(text)) {
+      return "UPDATE_CONTACT_INFORMATION";
+    }
+    if (/\b(business name|company address|business description|services|logo|వ్యాపార|బిజినెస్|కంపెనీ|बिजनेस|कंपनी)\b/i.test(text)) {
+      return "UPDATE_BUSINESS_INFORMATION";
+    }
+    if (/\b(edit|ఎడిట్)\b/i.test(text)) {
+      return "EDIT_PROFILE";
+    }
+    if (/\b(update|change|correct|save|అప్డేట్|మార్చండి|సరిచేయండి|अपडेट|बदल|ठीक)\b/i.test(text)) {
+      return "UPDATE_PROFILE";
+    }
+    return "VIEW_PROFILE";
+  }
+
+  // Standalone vehicle/contact/route profile updates via context
+  if (/\b(remove.*old truck|remove.*truck|పాత ట్రక్|पुराना ट्रक)\b/i.test(text)) return "REMOVE_VEHICLE";
+  if (/\b(add another truck|add my truck|మరో ట్రక్|एक और ट्रक)\b/i.test(text)) return "ADD_VEHICLE";
+  if (entities.routeAction) return "UPDATE_ROUTE_PREFERENCES";
+  if (/\b(change|update)\b/i.test(lower) && /\b(phone|email|number)\b/i.test(lower)) return "UPDATE_CONTACT_INFORMATION";
+  if (/\b(change|update)\b/i.test(lower) && /\b(business name|company address|business description|profile photo|profile picture|company logo)\b/i.test(lower)) {
+    return "UPDATE_BUSINESS_INFORMATION";
+  }
+
+  // 3c. Comparison Intents
+  if (
+    /\b(compare|comparison|difference|differences|cheapest|lowest.*price|earliest|most.*capacity|most.*reliable|highest.*rating|best match|sort.*by|sort the results)\b/i.test(lower) ||
+    /\b(compare cheyyi|compare karo|compare pannunga|edi|kaunsa|edhu)\b/i.test(lower)
+  ) {
+    if (entities.comparisonCriteria === "price" || /\b(cheapest|price|prices)\b/i.test(lower)) return "COMPARE_PRICES";
+    if (entities.comparisonCriteria === "delivery" || /\b(delivery|earliest|eta)\b/i.test(lower)) return "COMPARE_DELIVERY_ESTIMATES";
+    if (entities.comparisonCriteria === "reliability" || /\b(transporter|reliable|rating|verified)\b/i.test(lower)) return "COMPARE_TRANSPORTERS";
+    if (entities.comparisonCriteria === "capacity" || /\b(capacity)\b/i.test(lower)) return "COMPARE_CAPACITY";
+    return "COMPARE_VEHICLES";
   }
 
   // 4. Cancel booking
@@ -282,7 +390,7 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
 
   // 10. Book capacity (selecting from matches or confirming booking)
   if (/\b(book|reserve)\b/i.test(lower) || /(బుక్|बुक)/.test(text)) {
-    if (entities.selectionIndex !== undefined || ctx.lastMatches.length > 0 || /\b(this|that|second|first|third|option|vehicle|truck)\b/i.test(lower)) {
+    if (entities.selectionIndex !== undefined || ctx.lastMatches.length > 0 || /\b(it|this|that|second|first|third|option|vehicle|truck)\b/i.test(lower)) {
       return "BOOK_CAPACITY";
     }
   }
@@ -326,6 +434,10 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
       return "POST_SHIPMENT";
     }
     return "FIND_CAPACITY";
+  }
+
+  if (entities.userName || entities.phone || entities.email || entities.businessName) {
+    return ctx.lastIntent === "CREATE_PROFILE" ? "CREATE_PROFILE" : "UPDATE_PROFILE";
   }
 
   return "UNKNOWN";

@@ -7,6 +7,7 @@ import { CapacityExplorer } from "@/components/capacity-explorer";
 import { ListCapacityForm } from "@/components/list-capacity-form";
 import { ShipmentPoster } from "@/components/shipment-poster";
 import { DashboardView } from "@/components/dashboard-view";
+import { ProfileView } from "@/components/profile-view";
 import { SettingsView } from "@/components/settings-view";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -118,6 +119,20 @@ export function SettingsPage() {
     >
       <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
         <SettingsView />
+      </section>
+    </InnerLayout>
+  );
+}
+
+export function ProfilePage() {
+  return (
+    <InnerLayout
+      label="Profile"
+      title="Account, Business & Fleet Profile"
+      intro="Create or update your customer, transporter, or business profile and manage registered demo vehicles."
+    >
+      <section className="mx-auto max-w-[1320px] px-5 py-12 lg:px-10">
+        <ProfileView />
       </section>
     </InnerLayout>
   );

@@ -21,10 +21,52 @@ type CreateBookingInput = {
   volumeM3: number;
 };
 
+export type ProfileVehicle = {
+  id: string;
+  type: string;
+  registration: string;
+  capacityKg: number;
+};
+
+export type UserProfile = {
+  id: string;
+  accountType: "customer" | "transporter" | "business";
+  name: string;
+  businessName: string;
+  phone: string;
+  email: string;
+  address: string;
+  location: string;
+  businessDescription: string;
+  services: string;
+  preferredRoutes: string[];
+  vehicles: ProfileVehicle[];
+  verificationStatus: string;
+  photoLabel: string;
+};
+
+const EMPTY_PROFILE: UserProfile = {
+  id: "USR-DEMO-101",
+  accountType: "customer",
+  name: "",
+  businessName: "",
+  phone: "",
+  email: "",
+  address: "",
+  location: "",
+  businessDescription: "",
+  services: "",
+  preferredRoutes: [],
+  vehicles: [],
+  verificationStatus: "Demo (Not Verified)",
+  photoLabel: "",
+};
+
 type DemoContextValue = {
   vehicles: Listing[];
   shipments: ShipmentRequest[];
   bookings: BookingRecord[];
+  profile: UserProfile;
   addVehicleCapacity: (input: NewVehicleInput) => Listing;
   addShipment: (input: NewShipmentInput) => ShipmentRequest;
   createBooking: (input: CreateBookingInput) => BookingRecord;
@@ -34,6 +76,12 @@ type DemoContextValue = {
   advanceStatus: (bookingId: string, status: ShipmentStatus, note?: string) => void;
   updateShipment: (shipmentId: string, patch: Partial<Pick<ShipmentRequest, "date" | "weightKg" | "volumeM3" | "to" | "description">>) => ShipmentRequest | null;
   updateBookingDate: (bookingId: string, newDate: string) => BookingRecord | null;
+  updateProfile: (patch: Partial<Omit<UserProfile, "id" | "vehicles">>) => UserProfile;
+  addProfileVehicle: (v: Omit<ProfileVehicle, "id">) => ProfileVehicle;
+  updateProfileVehicle: (id: string, patch: Partial<Omit<ProfileVehicle, "id">>) => ProfileVehicle | null;
+  removeProfileVehicle: (id: string) => boolean;
+  addPreferredRoute: (city: string) => string[];
+  removePreferredRoute: (city: string) => string[];
   resetDemoData: () => void;
 };
 
@@ -52,6 +100,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [vehicles, setVehicles] = useState<Listing[]>(initialListings);
   const [shipments, setShipments] = useState<ShipmentRequest[]>(initialShipments);
   const [bookings, setBookings] = useState<BookingRecord[]>(initialBookings);
+  const [profile, setProfile] = useState<UserProfile>(EMPTY_PROFILE);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -62,10 +111,12 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           vehicles?: Listing[];
           shipments?: ShipmentRequest[];
           bookings?: BookingRecord[];
+          profile?: UserProfile;
         };
         if (Array.isArray(parsed.vehicles) && parsed.vehicles.length > 0) setVehicles(parsed.vehicles);
         if (Array.isArray(parsed.shipments)) setShipments(parsed.shipments);
         if (Array.isArray(parsed.bookings)) setBookings(parsed.bookings);
+        if (parsed.profile && typeof parsed.profile === "object") setProfile({ ...EMPTY_PROFILE, ...parsed.profile });
       }
     } catch {
       // Ignore malformed local storage
@@ -77,17 +128,18 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ vehicles, shipments, bookings }));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ vehicles, shipments, bookings, profile }));
     } catch {
       // Ignore storage quota errors
     }
-  }, [vehicles, shipments, bookings, hydrated]);
+  }, [vehicles, shipments, bookings, profile, hydrated]);
 
   const value = useMemo<DemoContextValue>(
     () => ({
       vehicles,
       shipments,
       bookings,
+      profile,
       addVehicleCapacity: (input) => {
         const created: Listing = {
           ...input,
@@ -264,10 +316,52 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
         return updated;
       },
+      updateProfile: (patch) => {
+        const next: UserProfile = { ...profile, ...patch };
+        setProfile(next);
+        return next;
+      },
+      addProfileVehicle: (v) => {
+        const created: ProfileVehicle = { ...v, id: `VEH-${Math.floor(100 + Math.random() * 899)}` };
+        setProfile((prev) => ({ ...prev, vehicles: [...prev.vehicles, created] }));
+        return created;
+      },
+      updateProfileVehicle: (id, patch) => {
+        const target = profile.vehicles.find((v) => v.id === id);
+        if (!target) return null;
+        const updated = { ...target, ...patch };
+        setProfile((prev) => ({
+          ...prev,
+          vehicles: prev.vehicles.map((v) => (v.id === id ? updated : v)),
+        }));
+        return updated;
+      },
+      removeProfileVehicle: (id) => {
+        const exists = profile.vehicles.some((v) => v.id === id);
+        if (!exists) return false;
+        setProfile((prev) => ({ ...prev, vehicles: prev.vehicles.filter((v) => v.id !== id) }));
+        return true;
+      },
+      addPreferredRoute: (city) => {
+        const clean = city.trim();
+        if (!clean) return profile.preferredRoutes;
+        const next = profile.preferredRoutes.some((r) => r.toLowerCase() === clean.toLowerCase())
+          ? profile.preferredRoutes
+          : [...profile.preferredRoutes, clean];
+        setProfile((prev) => ({ ...prev, preferredRoutes: next }));
+        return next;
+      },
+      removePreferredRoute: (city) => {
+        const clean = city.trim().toLowerCase();
+        const next = profile.preferredRoutes.filter((r) => r.toLowerCase() !== clean);
+        setProfile((prev) => ({ ...prev, preferredRoutes: next }));
+        return next;
+      },
       resetDemoData: () => {
         setVehicles(initialListings);
         setShipments(initialShipments);
         setBookings(initialBookings);
+        setProfile(EMPTY_PROFILE);
         try {
           window.localStorage.removeItem(STORAGE_KEY);
         } catch {
@@ -275,7 +369,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [vehicles, shipments, bookings],
+    [vehicles, shipments, bookings, profile],
   );
 
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;

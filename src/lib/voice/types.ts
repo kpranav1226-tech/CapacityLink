@@ -1,4 +1,5 @@
 import type { BookingRecord, CargoCategory, Listing, ShipmentRequest, VehicleType } from "@/lib/listings";
+import type { UserProfile } from "@/lib/demo-store";
 import type { MatchResult } from "@/lib/matching";
 
 export type SupportedLanguage = "en" | "te" | "hi" | "ta" | "kn" | "ml" | "mr";
@@ -24,6 +25,21 @@ export type AssistantIntent =
   | "PRICING_INFORMATION"
   | "NAVIGATION"
   | "HELP"
+  | "CREATE_PROFILE"
+  | "VIEW_PROFILE"
+  | "EDIT_PROFILE"
+  | "UPDATE_PROFILE"
+  | "ADD_VEHICLE"
+  | "REMOVE_VEHICLE"
+  | "UPDATE_VEHICLE"
+  | "UPDATE_BUSINESS_INFORMATION"
+  | "UPDATE_ROUTE_PREFERENCES"
+  | "UPDATE_CONTACT_INFORMATION"
+  | "COMPARE_VEHICLES"
+  | "COMPARE_TRANSPORTERS"
+  | "COMPARE_PRICES"
+  | "COMPARE_DELIVERY_ESTIMATES"
+  | "COMPARE_CAPACITY"
   | "CHANGE_LANGUAGE"
   | "SET_VOICE_LANGUAGE"
   | "CHANGE_SPEECH_VOICE"
@@ -56,10 +72,30 @@ export type ExtractedEntities = {
   targetPage?: string;
   targetLanguage?: SupportedLanguage;
   helpTopic?: "overview" | "reverse_load" | "post_shipment" | "list_capacity" | "matching" | "limitations";
+  userName?: string;
+  businessName?: string;
+  phone?: string;
+  email?: string;
+  profileType?: "customer" | "transporter" | "business";
+  address?: string;
+  location?: string;
+  services?: string;
+  routeAction?: "add" | "remove";
+  routeCity?: string;
+  comparisonCriteria?: "price" | "capacity" | "delivery" | "reliability" | "general";
+  sortBy?: "price" | "capacity" | "delivery";
 };
 
 export type PendingConfirmation = {
-  intent: "POST_SHIPMENT" | "LIST_CAPACITY" | "BOOK_CAPACITY" | "CANCEL_BOOKING" | "UPDATE_SHIPMENT";
+  intent:
+    | "POST_SHIPMENT"
+    | "LIST_CAPACITY"
+    | "BOOK_CAPACITY"
+    | "CANCEL_BOOKING"
+    | "UPDATE_SHIPMENT"
+    | "CREATE_PROFILE"
+    | "UPDATE_PROFILE"
+    | "REMOVE_VEHICLE";
   summary: string;
   payload: Record<string, unknown>;
 };
@@ -79,8 +115,26 @@ export type ConversationContext = {
   pendingConfirmation: PendingConfirmation | null;
 };
 
+export type ComparisonRow = {
+  rank: number;
+  id: string;
+  transporter: string;
+  vehicleType: string;
+  route: string;
+  departure: string;
+  estimatedArrival: string;
+  capacityKg: number;
+  volumeM3: number;
+  ratePerKg: number;
+  estimatedCostInr: number;
+  reliabilityDemo: number;
+  score: number;
+};
+
 export type AssistantCard =
   | { type: "matches"; title: string; matches: MatchResult[] }
+  | { type: "comparison"; title: string; rows: ComparisonRow[] }
+  | { type: "profile"; profile: UserProfile; missingFields: string[] }
   | { type: "reverse_load"; from: string; to: string; vehicles: Listing[]; shipments: ShipmentRequest[] }
   | { type: "confirmation"; confirmation: PendingConfirmation }
   | { type: "booking"; booking: BookingRecord }

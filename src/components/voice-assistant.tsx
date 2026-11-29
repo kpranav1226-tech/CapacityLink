@@ -150,12 +150,18 @@ export function VoiceAssistant() {
       vehicles: store.vehicles,
       shipments: store.shipments,
       bookings: store.bookings,
+      profile: store.profile,
       addVehicleCapacity: store.addVehicleCapacity,
       addShipment: store.addShipment,
       createBooking: store.createBooking,
       cancelBooking: store.cancelBooking,
       updateShipment: store.updateShipment,
       updateBookingDate: store.updateBookingDate,
+      updateProfile: store.updateProfile,
+      addProfileVehicle: store.addProfileVehicle,
+      removeProfileVehicle: store.removeProfileVehicle,
+      addPreferredRoute: store.addPreferredRoute,
+      removePreferredRoute: store.removePreferredRoute,
       navigateTo: (path) => void navigate({ to: path }),
     });
 
@@ -290,6 +296,54 @@ export function VoiceAssistant() {
   };
 
   const renderCard = (card: AssistantCard) => {
+    if (card.type === "comparison") {
+      return (
+        <div className="mt-2 space-y-1.5 rounded-md border border-border bg-background p-2.5 text-[11px]">
+          <p className="font-bold uppercase text-primary">{card.title}</p>
+          <div className="space-y-1.5">
+            {card.rows.map((r) => (
+              <div key={r.id} className="border-t border-border pt-1.5">
+                <div className="flex justify-between font-bold text-navy">
+                  <span>
+                    #{r.rank} {r.transporter} ({r.vehicleType})
+                  </span>
+                  <span className="text-primary">{i18n.formatCurrency(r.estimatedCostInr)}</span>
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  {r.capacityKg} kg free · ₹{r.ratePerKg}/kg · ETA: {r.estimatedArrival} · Demo rating: {r.reliabilityDemo}%
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (card.type === "profile") {
+      return (
+        <div className="mt-2 space-y-1 rounded-md border border-border bg-background p-2.5 text-[11px]">
+          <p className="font-bold text-navy">
+            Demo Profile ({card.profile.id}) · {card.profile.accountType}
+          </p>
+          <p className="text-muted-foreground">
+            {card.profile.name || "No name"} {card.profile.businessName ? `· ${card.profile.businessName}` : ""}
+          </p>
+          <p className="text-muted-foreground">
+            {card.profile.phone || "No phone"} · {card.profile.email || "No email"} · {card.profile.location || "No location"}
+          </p>
+          {card.profile.vehicles.length > 0 && (
+            <p className="text-navy">Vehicles: {card.profile.vehicles.map((v) => `${v.type} (${v.capacityKg} kg)`).join(", ")}</p>
+          )}
+          {card.profile.preferredRoutes.length > 0 && (
+            <p className="text-navy">Routes: {card.profile.preferredRoutes.join(", ")}</p>
+          )}
+          {card.missingFields.length > 0 && (
+            <p className="font-semibold text-amber">Missing: {card.missingFields.join(", ")}</p>
+          )}
+        </div>
+      );
+    }
+
     if (card.type === "matches") {
       return (
         <div className="mt-2 space-y-2">

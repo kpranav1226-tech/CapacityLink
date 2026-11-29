@@ -1,5 +1,6 @@
 import type { BookingRecord, CargoCategory, Listing, ShipmentRequest, VehicleType } from "@/lib/listings";
-import { findReverseLoadOpportunities, matchCapacity } from "@/lib/matching";
+import type { ProfileVehicle, UserProfile } from "@/lib/demo-store";
+import { findReverseLoadOpportunities, matchCapacity, type MatchResult } from "@/lib/matching";
 import { detectIntent, detectLanguage, extractEntities } from "./nlu";
 import {
   msgAskMissing,
@@ -11,12 +12,20 @@ import {
   msgReverseLoadResult,
   msgUnknown,
 } from "./responses";
-import type { AssistantCard, AssistantIntent, ConversationContext, ExtractedEntities, PendingConfirmation } from "./types";
+import type {
+  AssistantCard,
+  AssistantIntent,
+  ComparisonRow,
+  ConversationContext,
+  ExtractedEntities,
+  PendingConfirmation,
+} from "./types";
 
 export type AppActions = {
   vehicles: Listing[];
   shipments: ShipmentRequest[];
   bookings: BookingRecord[];
+  profile: UserProfile;
   addVehicleCapacity: (input: Omit<Listing, "id" | "reliabilityScore" | "corridorTag">) => Listing;
   addShipment: (input: Omit<ShipmentRequest, "id" | "createdAt">) => ShipmentRequest;
   createBooking: (input: {
@@ -31,6 +40,11 @@ export type AppActions = {
     patch: Partial<Pick<ShipmentRequest, "date" | "weightKg" | "volumeM3" | "to" | "description">>,
   ) => ShipmentRequest | null;
   updateBookingDate: (bookingId: string, newDate: string) => BookingRecord | null;
+  updateProfile: (patch: Partial<Omit<UserProfile, "id" | "vehicles">>) => UserProfile;
+  addProfileVehicle: (v: Omit<ProfileVehicle, "id">) => ProfileVehicle;
+  removeProfileVehicle: (id: string) => boolean;
+  addPreferredRoute: (city: string) => string[];
+  removePreferredRoute: (city: string) => string[];
   navigateTo: (path: string) => void;
 };
 
@@ -238,12 +252,63 @@ function executePendingConfirmation(
     }
   }
 
+  if (pending.intent === "CREATE_PROFILE" || pending.intent === "UPDATE_PROFILE") {
+    const patch = pending.payload as Partial<Omit<UserProfile, "id" | "vehicles">>;
+    const updated = app.updateProfile(patch);
+    const missing = getMissingFields(updated);
+    return {
+      replyText: `Profile saved for ${updated.name || updated.businessName || updated.id} (demo mode).${missing.length ? ` Missing: ${missing.join(", ")}.` : ""}`,
+      intent: pending.intent,
+      requiresConfirmation: false,
+      card: { type: "profile", profile: updated, missingFields: missing },
+      nextContext: { ...ctx, pendingConfirmation: null },
+    };
+  }
+
+  if (pending.intent === "REMOVE_VEHICLE") {
+    const p = pending.payload as { vehicleId: string; label: string };
+    const removed = app.removeProfileVehicle(p.vehicleId);
+    return {
+      replyText: removed ? `Removed ${p.label} from your demo profile.` : "Could not find that vehicle in your profile.",
+      intent: "REMOVE_VEHICLE",
+      requiresConfirmation: false,
+      nextContext: { ...ctx, pendingConfirmation: null },
+    };
+  }
+
   return {
     replyText: msgCancelled(lang),
     intent: "CONFIRM_NO",
     requiresConfirmation: false,
     nextContext: { ...ctx, pendingConfirmation: null },
   };
+}
+
+function getMissingFields(p: UserProfile): string[] {
+  const missing: string[] = [];
+  if (!p.name) missing.push("Name");
+  if (!p.phone) missing.push("Phone");
+  if (!p.email) missing.push("Email");
+  if (!p.location) missing.push("Location");
+  return missing;
+}
+
+function buildComparisonRows(matches: MatchResult[], weightKg: number): ComparisonRow[] {
+  return matches.slice(0, 4).map((m, i) => ({
+    rank: i + 1,
+    id: m.listing.id,
+    transporter: m.listing.transporter,
+    vehicleType: m.listing.type,
+    route: `${m.listing.from} → ${m.listing.to}`,
+    departure: `${m.listing.date} ${m.listing.when}`,
+    estimatedArrival: m.listing.estimatedArrival,
+    capacityKg: m.listing.capacityKg,
+    volumeM3: m.listing.volumeM3,
+    ratePerKg: m.listing.ratePerKg,
+    estimatedCostInr: Math.round(weightKg * m.listing.ratePerKg),
+    reliabilityDemo: m.listing.reliabilityScore,
+    score: m.score,
+  }));
 }
 
 export function processAssistantTurn(
@@ -359,6 +424,201 @@ export function processAssistantTurn(
       intent,
       requiresConfirmation: false,
       nextContext: { ...workingCtx, lastIntent: intent },
+    };
+  }
+
+  // 2b. PROFILE MANAGEMENT
+  if (intent === "VIEW_PROFILE") {
+    const missing = getMissingFields(app.profile);
+    return {
+      replyText:
+        missing.length > 0
+          ? `Demo profile ${app.profile.id} (${app.profile.accountType}): ${app.profile.name || "Unnamed"}. Missing fields: ${missing.join(", ")}.`
+          : `Demo profile ${app.profile.id}: ${app.profile.name} (${app.profile.businessName || app.profile.accountType}), ${app.profile.phone}, ${app.profile.email}, ${app.profile.location}.`,
+      intent,
+      requiresConfirmation: false,
+      card: { type: "profile", profile: app.profile, missingFields: missing },
+      nextContext: { ...workingCtx, lastIntent: intent },
+    };
+  }
+
+  if (
+    intent === "CREATE_PROFILE" ||
+    intent === "EDIT_PROFILE" ||
+    intent === "UPDATE_PROFILE" ||
+    intent === "UPDATE_CONTACT_INFORMATION" ||
+    intent === "UPDATE_BUSINESS_INFORMATION"
+  ) {
+    const patch: Partial<Omit<UserProfile, "id" | "vehicles">> = {};
+    if (freshEntities.userName) patch.name = freshEntities.userName;
+    if (freshEntities.businessName) patch.businessName = freshEntities.businessName;
+    if (freshEntities.phone) patch.phone = freshEntities.phone;
+    if (freshEntities.email) patch.email = freshEntities.email;
+    if (freshEntities.address) patch.address = freshEntities.address;
+    if (freshEntities.location) patch.location = freshEntities.location;
+    if (freshEntities.profileType) patch.accountType = freshEntities.profileType;
+
+    if (Object.keys(patch).length === 0) {
+      return {
+        replyText:
+          intent === "UPDATE_CONTACT_INFORMATION"
+            ? "Please share your new 10-digit phone number or email address to update your profile."
+            : intent === "CREATE_PROFILE"
+              ? "To create your demo profile, please share your name, account type (customer/transporter/business), phone number, or email."
+              : "Which profile detail would you like to edit? (e.g., phone number, email, business name, address, or location).",
+        intent,
+        requiresConfirmation: false,
+        nextContext: { ...workingCtx, lastIntent: intent },
+      };
+    }
+
+    const summary = `Update demo profile with: ${Object.entries(patch)
+      .map(([k, v]) => `${k} = ${v}`)
+      .join(", ")} (other fields remain unchanged).`;
+    const confirmation: PendingConfirmation = {
+      intent: intent === "CREATE_PROFILE" ? "CREATE_PROFILE" : "UPDATE_PROFILE",
+      summary,
+      payload: patch,
+    };
+    return {
+      replyText: `${summary} Should I save this?`,
+      intent,
+      requiresConfirmation: true,
+      card: { type: "confirmation", confirmation },
+      nextContext: { ...workingCtx, lastIntent: intent, pendingConfirmation: confirmation },
+    };
+  }
+
+  if (intent === "ADD_VEHICLE") {
+    const vType = freshEntities.vehicleType ?? "Truck";
+    const cap = freshEntities.weightKg ?? 5000;
+    const created = app.addProfileVehicle({
+      type: vType,
+      registration: freshEntities.vehicleNumber ?? "DEMO-TRUCK",
+      capacityKg: cap,
+    });
+    return {
+      replyText: `Added ${created.type} (${created.capacityKg} kg) to your demo profile (${app.profile.vehicles.length} total vehicles).`,
+      intent,
+      requiresConfirmation: false,
+      card: { type: "profile", profile: app.profile, missingFields: getMissingFields(app.profile) },
+      nextContext: { ...workingCtx, lastIntent: intent },
+    };
+  }
+
+  if (intent === "REMOVE_VEHICLE") {
+    const target = app.profile.vehicles[app.profile.vehicles.length - 1];
+    if (!target) {
+      return {
+        replyText: "You don't have any vehicles registered in your demo profile yet.",
+        intent,
+        requiresConfirmation: false,
+        nextContext: { ...workingCtx, lastIntent: intent },
+      };
+    }
+    const label = `${target.type} (${target.capacityKg} kg, ${target.registration})`;
+    const confirmation: PendingConfirmation = {
+      intent: "REMOVE_VEHICLE",
+      summary: `Remove ${label} from your demo profile.`,
+      payload: { vehicleId: target.id, label },
+    };
+    return {
+      replyText: `Remove ${label} from your profile? Please confirm.`,
+      intent,
+      requiresConfirmation: true,
+      card: { type: "confirmation", confirmation },
+      nextContext: { ...workingCtx, lastIntent: intent, pendingConfirmation: confirmation },
+    };
+  }
+
+  if (intent === "UPDATE_ROUTE_PREFERENCES") {
+    if (!freshEntities.routeCity || !freshEntities.routeAction) {
+      return {
+        replyText: "Please specify which city you want to add or remove from your preferred routes (e.g., \"Add Bengaluru to my preferred routes\").",
+        intent,
+        requiresConfirmation: false,
+        nextContext: { ...workingCtx, lastIntent: intent },
+      };
+    }
+    const routes =
+      freshEntities.routeAction === "add"
+        ? app.addPreferredRoute(freshEntities.routeCity)
+        : app.removePreferredRoute(freshEntities.routeCity);
+    return {
+      replyText: `${freshEntities.routeAction === "add" ? "Added" : "Removed"} ${freshEntities.routeCity}. Preferred routes: ${routes.join(", ") || "None"}.`,
+      intent,
+      requiresConfirmation: false,
+      card: { type: "profile", profile: app.profile, missingFields: getMissingFields(app.profile) },
+      nextContext: { ...workingCtx, lastIntent: intent },
+    };
+  }
+
+  // 2c. COMPARISON INTENTS (strictly genuine demo data, no fabricated safety/ETA/ratings)
+  if (
+    intent === "COMPARE_VEHICLES" ||
+    intent === "COMPARE_TRANSPORTERS" ||
+    intent === "COMPARE_PRICES" ||
+    intent === "COMPARE_DELIVERY_ESTIMATES" ||
+    intent === "COMPARE_CAPACITY"
+  ) {
+    let pool: MatchResult[] = workingCtx.lastMatches;
+    if (pool.length === 0) {
+      const from = merged.from ?? "Chittoor";
+      const to = merged.to ?? "Bengaluru";
+      pool = matchCapacity(
+        {
+          from,
+          to,
+          date: merged.date ?? "",
+          cargoCategory: merged.cargoCategory ?? "General Parcels",
+          weightKg: merged.weightKg ?? 250,
+          volumeM3: merged.volumeM3 ?? 1.0,
+        },
+        app.vehicles,
+      );
+    }
+    if (pool.length === 0) {
+      return {
+        replyText: "No matching demo vehicles are available to compare for that route and capacity.",
+        intent,
+        requiresConfirmation: false,
+        nextContext: { ...workingCtx, lastIntent: intent },
+      };
+    }
+
+    const weight = merged.weightKg ?? 250;
+    const sorted = [...pool];
+    if (intent === "COMPARE_PRICES" || freshEntities.sortBy === "price") {
+      sorted.sort((a, b) => a.listing.ratePerKg - b.listing.ratePerKg);
+    } else if (intent === "COMPARE_CAPACITY" || freshEntities.sortBy === "capacity") {
+      sorted.sort((a, b) => b.listing.capacityKg - a.listing.capacityKg);
+    } else if (intent === "COMPARE_TRANSPORTERS") {
+      sorted.sort((a, b) => b.listing.reliabilityScore - a.listing.reliabilityScore);
+    } else if (intent === "COMPARE_DELIVERY_ESTIMATES" || freshEntities.sortBy === "delivery") {
+      sorted.sort((a, b) => a.listing.estimatedArrival.localeCompare(b.listing.estimatedArrival));
+    }
+
+    const rows = buildComparisonRows(sorted, weight);
+    const top = rows[0]!;
+    let summaryText = `DEMO DATA comparison (${rows.length} options for ${weight} kg): `;
+    if (intent === "COMPARE_PRICES") {
+      summaryText += `Lowest illustrative estimate is ${top.transporter} (${top.vehicleType}) at ₹${top.ratePerKg}/kg (est. ₹${top.estimatedCostInr.toLocaleString("en-IN")}). Note: cheapest does not imply verified safety.`;
+    } else if (intent === "COMPARE_DELIVERY_ESTIMATES") {
+      summaryText += `Earliest illustrative ETA is ${top.transporter} (${top.estimatedArrival}). These are demo estimates, not guaranteed delivery times.`;
+    } else if (intent === "COMPARE_TRANSPORTERS") {
+      summaryText += `Highest demo reliability score is ${top.transporter} (${top.reliabilityDemo}% demo rating). Live transporter verification is not enabled in demo mode.`;
+    } else if (intent === "COMPARE_CAPACITY") {
+      summaryText += `Most available capacity is ${top.transporter} with ${top.capacityKg} kg / ${top.volumeM3} m³ free.`;
+    } else {
+      summaryText += `#1 ${top.transporter} (₹${top.ratePerKg}/kg, ${top.capacityKg} kg free, ETA ${top.estimatedArrival})${rows[1] ? ` vs #2 ${rows[1].transporter} (₹${rows[1].ratePerKg}/kg, ${rows[1].capacityKg} kg free)` : ""}.`;
+    }
+
+    return {
+      replyText: summaryText,
+      intent,
+      requiresConfirmation: false,
+      card: { type: "comparison", title: `Comparison (Demo Data · ${weight} kg)`, rows },
+      nextContext: { ...workingCtx, lastIntent: intent, lastMatches: sorted },
     };
   }
 
