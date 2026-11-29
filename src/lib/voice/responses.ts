@@ -6,13 +6,13 @@ const t = (lang: L, map: Partial<Record<L, string>> & { en: string }): string =>
 
 export function msgLanguageSwitched(lang: L): string {
   return t(lang, {
-    en: "Switched to English. How can I help you with CapacityLink?",
-    te: "తెలుగులోకి మార్చబడింది. CapacityLink లో మీకు ఎలా సహాయం చేయగలను?",
-    hi: "अब मैं हिन्दी में बात करूँगा। CapacityLink में आपकी क्या मदद कर सकता हूँ?",
-    ta: "தமிழுக்கு மாற்றப்பட்டது. CapacityLink-இல் நான் எப்படி உதவலாம்?",
-    kn: "ಕನ್ನಡಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ. CapacityLink ನಲ್ಲಿ ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
-    ml: "മലയാളത്തിലേക്ക് മാറ്റി. CapacityLink-ൽ ഞാൻ എങ്ങനെ സഹായിക്കാം?",
-    mr: "मराठीत बदलले आहे. CapacityLink मध्ये मी तुमची कशी मदत करू शकतो?",
+    en: "Okay, I'll speak in English from now on. How can I help with your CapacityLink shipments or vehicle capacity?",
+    te: "సరే, ఇక నుంచి నేను తెలుగులో మాట్లాడతాను. Capacity Link ద్వారా మీ సరుకు రవాణా కోసం సహాయం చేయగలను.",
+    hi: "ठीक है, अब से मैं हिन्दी में बात करूँगी। Capacity Link में आपके माल या ट्रक की क्षमता के लिए कैसे मदद करूँ?",
+    ta: "சரி, இனி நான் தமிழில் பேசுவேன். Capacity Link மூலம் உங்கள் சரக்கு போக்குவரத்திற்கு எப்படி உதவலாம்?",
+    kn: "ಸರಿ, ಇನ್ನು ಮುಂದೆ ನಾನು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡುತ್ತೇನೆ. Capacity Link ಮೂಲಕ ನಿಮ್ಮ ಸರಕು ಸಾಗಣೆಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
+    ml: "ശരി, ഇനി മുതൽ ഞാൻ മലയാളത്തിൽ സംസാരിക്കാം. Capacity Link വഴി നിങ്ങളുടെ ചരക്ക് നീക്കത്തിന് എങ്ങനെ സഹായിക്കാം?",
+    mr: "ठीक आहे, आतापासून मी मराठीत बोलेन. Capacity Link द्वारे तुमच्या मालवाहतुकीसाठी मी कशी मदत करू?",
   });
 }
 

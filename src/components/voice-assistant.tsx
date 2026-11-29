@@ -7,7 +7,9 @@ import {
   Mic,
   MicOff,
   Package,
+  RotateCcw,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Trash2,
@@ -16,11 +18,12 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDemoStore } from "@/lib/demo-store";
 import { createInitialContext, processAssistantTurn } from "@/lib/voice/action-router";
+import { selectBestFemaleVoice } from "@/lib/voice/speech-voices";
 import {
   LANGUAGE_LABELS,
   type AssistantCard,
@@ -29,6 +32,8 @@ import {
   type ConversationContext,
   type SupportedLanguage,
 } from "@/lib/voice/types";
+
+const PREFS_STORAGE_KEY = "capacitylink.voice.prefs.v1";
 
 type RecognitionResult = { transcript: string; isFinal?: boolean };
 type RecognitionEvent = { results: ArrayLike<ArrayLike<RecognitionResult>> };
@@ -70,8 +75,10 @@ export function VoiceAssistant() {
   const store = useDemoStore();
 
   const [open, setOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [state, setState] = useState<AssistantState>("IDLE");
   const [speechAvailable, setSpeechAvailable] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
   const [error, setError] = useState("");
   const [liveTranscript, setLiveTranscript] = useState("");
@@ -82,14 +89,53 @@ export function VoiceAssistant() {
   const recognitionRef = useRef<BrowserRecognition | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
 
+  const voiceInfo = useMemo(() => selectBestFemaleVoice(voices, ctx.language), [voices, ctx.language]);
+
   useEffect(() => {
     const w = window as SpeechRecognitionWindow;
     setSpeechAvailable(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition));
+
+    try {
+      const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { preferredLanguage?: SupportedLanguage | "auto"; speechRate?: number };
+        setCtx((prev) => ({
+          ...prev,
+          preferredLanguage: parsed.preferredLanguage ?? "auto",
+          language: parsed.preferredLanguage && parsed.preferredLanguage !== "auto" ? parsed.preferredLanguage : prev.language,
+          speechRate: typeof parsed.speechRate === "number" ? parsed.speechRate : 1.0,
+        }));
+      }
+    } catch {
+      // Ignore malformed prefs
+    }
+
+    if ("speechSynthesis" in window) {
+      const loadVoices = () => setVoices(window.speechSynthesis.getVoices());
+      loadVoices();
+      window.speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
+      return () => {
+        window.speechSynthesis.removeEventListener?.("voiceschanged", loadVoices);
+        recognitionRef.current?.stop();
+        window.speechSynthesis.cancel();
+      };
+    }
+
     return () => {
       recognitionRef.current?.stop();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        PREFS_STORAGE_KEY,
+        JSON.stringify({ preferredLanguage: ctx.preferredLanguage, speechRate: ctx.speechRate }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [ctx.preferredLanguage, ctx.speechRate]);
 
   useEffect(() => {
     if (!open || !conversationRef.current) return;
@@ -103,15 +149,18 @@ export function VoiceAssistant() {
     setState((prev) => (prev === "SPEAKING" ? (ctx.pendingConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE") : prev));
   };
 
-  const speak = (text: string, lang: SupportedLanguage, requiresConfirmation: boolean) => {
+  const speak = (text: string, lang: SupportedLanguage, rate: number, requiresConfirmation: boolean) => {
     if (!voiceOutputEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) {
       setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
       return;
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
+    const chosen = selectBestFemaleVoice(window.speechSynthesis.getVoices(), lang);
+    if (chosen.voice) utterance.voice = chosen.voice;
     utterance.lang = LANGUAGE_LABELS[lang].bcp47;
-    utterance.rate = 1.0;
+    utterance.rate = rate;
+    utterance.pitch = 1.05;
     utterance.onstart = () => setState("SPEAKING");
     utterance.onend = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
     utterance.onerror = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
@@ -146,19 +195,29 @@ export function VoiceAssistant() {
       navigateTo: (path) => void navigate({ to: path }),
     });
 
+    const updatedCtx: ConversationContext = {
+      ...outcome.nextContext,
+      lastAssistantReply: outcome.speechControl === "stop" ? outcome.nextContext.lastAssistantReply : outcome.replyText,
+    };
+
     const assistantMsg: AssistantMessage = {
       id: `a-${Date.now() + 1}`,
       sender: "assistant",
       text: outcome.replyText,
-      language: outcome.nextContext.language,
+      language: updatedCtx.language,
       intent: outcome.intent,
       ...(outcome.card ? { card: outcome.card } : {}),
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
-    setCtx(outcome.nextContext);
+    setCtx(updatedCtx);
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
-    speak(outcome.replyText, outcome.nextContext.language, outcome.requiresConfirmation);
+
+    if (outcome.speechControl === "stop") {
+      stopSpeaking();
+      return;
+    }
+    speak(outcome.replyText, updatedCtx.language, updatedCtx.speechRate, outcome.requiresConfirmation);
   };
 
   const startListening = () => {
@@ -447,6 +506,17 @@ export function VoiceAssistant() {
                 size="icon"
                 variant="ghost"
                 className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
+                aria-label="Voice and language settings"
+                title="Voice and language settings"
+                onClick={() => setSettingsOpen((prev) => !prev)}
+              >
+                <SlidersHorizontal size={14} />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
                 aria-label="Clear conversation"
                 title="Clear conversation"
                 onClick={clearConversation}
@@ -492,6 +562,89 @@ export function VoiceAssistant() {
               ))}
             </select>
           </div>
+
+          {/* Voice & Language Settings Panel */}
+          {settingsOpen && (
+            <div className="space-y-2.5 border-b border-border bg-sky-soft/60 px-3.5 py-3 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-navy">Voice & Language Settings</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCtx((prev) => ({ ...prev, preferredLanguage: "auto", language: "en", speechRate: 1.0 }));
+                  }}
+                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                >
+                  <RotateCcw size={11} /> Reset
+                </button>
+              </div>
+              <div className="rounded border border-border bg-background p-2">
+                <p className="font-semibold text-navy">
+                  Voice: {voiceInfo.voiceName}
+                </p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">
+                  {voiceInfo.isFemale
+                    ? "Female voice active for this language."
+                    : voiceInfo.note ?? "Browser default voice active."}
+                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {[
+                      { label: "Slow", rate: 0.82 },
+                      { label: "Normal", rate: 1.0 },
+                      { label: "Fast", rate: 1.15 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => setCtx((prev) => ({ ...prev, speechRate: opt.rate }))}
+                        className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                          Math.abs(ctx.speechRate - opt.rate) < 0.05
+                            ? "border-primary bg-sky-soft text-primary"
+                            : "border-border bg-background text-muted-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-6 px-2 text-[10px]"
+                    onClick={() => {
+                      const sample =
+                        ctx.language === "te"
+                          ? "నమస్కారం, నేను Capacity Link వాయిస్ అసిస్టెంట్."
+                          : ctx.language === "hi"
+                            ? "नमस्ते, मैं Capacity Link की वॉयस असिस्टेंट हूँ।"
+                            : "Hello, I am your CapacityLink voice assistant.";
+                      speak(sample, ctx.language, ctx.speechRate, Boolean(ctx.pendingConfirmation));
+                    }}
+                  >
+                    Preview Voice
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setCtx((prev) => ({ ...prev, preferredLanguage: code, language: code }))}
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      ctx.language === code
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-navy"
+                    }`}
+                  >
+                    {LANGUAGE_LABELS[code].native}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Conversation */}
           <div ref={conversationRef} className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">

@@ -25,6 +25,12 @@ export type AssistantIntent =
   | "NAVIGATION"
   | "HELP"
   | "CHANGE_LANGUAGE"
+  | "SET_VOICE_LANGUAGE"
+  | "CHANGE_SPEECH_VOICE"
+  | "REPEAT_RESPONSE"
+  | "SLOWER_SPEECH"
+  | "STOP_SPEAKING"
+  | "RESUME_SPEAKING"
   | "CONFIRM_YES"
   | "CONFIRM_NO"
   | "UNKNOWN";
@@ -61,6 +67,8 @@ export type PendingConfirmation = {
 export type ConversationContext = {
   language: SupportedLanguage;
   preferredLanguage: SupportedLanguage | "auto";
+  speechRate: number;
+  lastAssistantReply: string;
   lastIntent: AssistantIntent | null;
   entities: ExtractedEntities;
   lastMatches: MatchResult[];

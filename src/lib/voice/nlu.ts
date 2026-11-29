@@ -125,16 +125,18 @@ function extractTargetPage(text: string): string | undefined {
 
 function extractLanguageSwitch(text: string): SupportedLanguage | undefined {
   const lower = text.toLowerCase();
-  if (!/(speak|switch|talk|change|language|baat|matladu|లో|में|mein)/.test(lower) && !/(తెలుగులో|हिंदी में|தமிழில்)/.test(text)) {
-    return undefined;
-  }
-  if (/\btelugu\b|తెలుగు/.test(lower)) return "te";
-  if (/\bhindi\b|हिन्दी|हिंदी/.test(lower)) return "hi";
-  if (/\btamil\b|தமிழ்/.test(lower)) return "ta";
-  if (/\bkannada\b|ಕನ್ನಡ/.test(lower)) return "kn";
-  if (/\bmalayalam\b|മലയാളം/.test(lower)) return "ml";
-  if (/\bmarathi\b|मराठी/.test(lower)) return "mr";
-  if (/\benglish\b/.test(lower)) return "en";
+  const hasSwitchCue =
+    /\b(speak|switch|talk|change|use|reply|respond|language|voice|baat|bolo|matladu|matladandi|maarchandi|badlo)\b/i.test(lower) ||
+    /(మాట్లాడండి|మార్చండి|భాష|बात करो|बोलो|बदलो|भाषा|பேசுங்கள்|ಮಾತನಾಡಿ|സംസാരിക്കൂ|बोला)/.test(text);
+  if (!hasSwitchCue) return undefined;
+
+  if (/\btelugu\b/i.test(lower) || /(తెలుగు|तेलुगु|தெலுங்கு|ತೆಲುಗು)/.test(text)) return "te";
+  if (/\bhindi\b/i.test(lower) || /(హిందీ|हिन्दी|हिंदी|இந்தி|ಹಿಂದಿ)/.test(text)) return "hi";
+  if (/\btamil\b/i.test(lower) || /(తమిళ|तमिल|தமிழ்|தமிழில்|ತಮಿಳು)/.test(text)) return "ta";
+  if (/\bkannada\b/i.test(lower) || /(కన్నడ|कन्नड़|கன்னடம்|ಕನ್ನಡ)/.test(text)) return "kn";
+  if (/\bmalayalam\b/i.test(lower) || /(మలయాళ|मलयालम|മലയാളം|മലയാളത്തിൽ)/.test(text)) return "ml";
+  if (/\bmarathi\b/i.test(lower) || /(మరాఠీ|मराठी)/.test(text)) return "mr";
+  if (/\benglish\b/i.test(lower) || /(ఇంగ్లీష్|अंग्रेज़ी|अंग्रेजी|ஆங்கிலம்|ஆங்கிலத்தில்|ಇಂಗ್ಲಿಷ್)/.test(text)) return "en";
   return undefined;
 }
 
@@ -214,8 +216,26 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
     }
   }
 
-  // 2. Language switch
-  if (entities.targetLanguage) return "CHANGE_LANGUAGE";
+  // 2. Language & Speech Control Intents (must precede logistics intents)
+  if (entities.targetLanguage) {
+    if (/\bvoice\b/i.test(lower)) return "SET_VOICE_LANGUAGE";
+    return "CHANGE_LANGUAGE";
+  }
+  if (/\b(repeat|say that again|repeat that)\b/i.test(lower) || /(మళ్ళీ చెప్పండి|फिर से बोलो|दोबारा बोलो)/.test(text)) {
+    return "REPEAT_RESPONSE";
+  }
+  if (/\b(speak slowly|slower|slow down|slowly)\b/i.test(lower) || /(నెమ్మదిగా|धीरे बोलो)/.test(text)) {
+    return "SLOWER_SPEECH";
+  }
+  if (/\b(stop speaking|stop talking|be quiet|mute voice)\b/i.test(lower) || /(మాట్లాడటం ఆపండి|चुप रहो|बंद करो)/.test(text)) {
+    return "STOP_SPEAKING";
+  }
+  if (/^(continue|resume|resume speaking|keep talking)\b/i.test(lower) || /(కొనసాగించండి|जारी रखो)/.test(text)) {
+    return "RESUME_SPEAKING";
+  }
+  if (/\b(change voice|female voice|speech voice)\b/i.test(lower)) {
+    return "CHANGE_SPEECH_VOICE";
+  }
 
   // 3. Explicit navigation
   if (entities.targetPage && /\b(open|go to|show|navigate|take me)\b/i.test(lower)) {

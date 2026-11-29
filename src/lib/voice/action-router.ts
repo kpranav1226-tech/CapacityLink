@@ -40,6 +40,7 @@ export type RouterOutcome = {
   nextContext: ConversationContext;
   card?: AssistantCard;
   requiresConfirmation: boolean;
+  speechControl?: "stop" | "resume" | "repeat" | "slower";
 };
 
 function mergeEntities(prev: ExtractedEntities, next: ExtractedEntities): ExtractedEntities {
@@ -53,6 +54,8 @@ export function createInitialContext(): ConversationContext {
   return {
     language: "en",
     preferredLanguage: "auto",
+    speechRate: 1.0,
+    lastAssistantReply: "",
     lastIntent: null,
     entities: {},
     lastMatches: [],
@@ -252,14 +255,70 @@ export function processAssistantTurn(
   const freshEntities = extractEntities(rawText);
   const intent = detectIntent(rawText, freshEntities, ctx);
 
-  // Language switch
-  if (intent === "CHANGE_LANGUAGE" && freshEntities.targetLanguage) {
+  // Language switch — preserves all active workflow entities, matches, bookings & pending confirmations
+  if ((intent === "CHANGE_LANGUAGE" || intent === "SET_VOICE_LANGUAGE") && freshEntities.targetLanguage) {
     const newLang = freshEntities.targetLanguage;
+    const replyText = msgLanguageSwitched(newLang);
     return {
-      replyText: msgLanguageSwitched(newLang),
+      replyText,
       intent,
-      requiresConfirmation: false,
-      nextContext: { ...ctx, language: newLang, preferredLanguage: newLang },
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      nextContext: { ...ctx, language: newLang, preferredLanguage: newLang, lastAssistantReply: replyText },
+    };
+  }
+
+  // Speech-control intents — preserve full workflow state
+  if (intent === "STOP_SPEAKING") {
+    return {
+      replyText: "Voice output stopped.",
+      intent,
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      speechControl: "stop",
+      nextContext: ctx,
+    };
+  }
+  if (intent === "RESUME_SPEAKING") {
+    const textToSpeak = ctx.lastAssistantReply || "How can I help you with CapacityLink?";
+    return {
+      replyText: textToSpeak,
+      intent,
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      speechControl: "resume",
+      nextContext: ctx,
+    };
+  }
+  if (intent === "REPEAT_RESPONSE") {
+    const textToRepeat = ctx.lastAssistantReply || "I haven't said anything yet. Ask me to find capacity, post a shipment, or track a booking.";
+    return {
+      replyText: textToRepeat,
+      intent,
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      speechControl: "repeat",
+      nextContext: ctx,
+    };
+  }
+  if (intent === "SLOWER_SPEECH") {
+    const replyText =
+      ctx.language === "te"
+        ? "సరే, ఇక నుంచి నేను నెమ్మదిగా మాట్లాడతాను."
+        : ctx.language === "hi"
+          ? "ठीक है, अब से मैं धीरे बोलूँगी।"
+          : "Okay, I've slowed down my speaking speed.";
+    return {
+      replyText,
+      intent,
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      speechControl: "slower",
+      nextContext: { ...ctx, speechRate: 0.82, lastAssistantReply: replyText },
+    };
+  }
+  if (intent === "CHANGE_SPEECH_VOICE") {
+    const replyText = "CapacityLink uses the clearest available female voice for your active language. You can also preview or adjust voice settings from the Voice Settings panel.";
+    return {
+      replyText,
+      intent,
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      nextContext: { ...ctx, lastAssistantReply: replyText },
     };
   }
 
