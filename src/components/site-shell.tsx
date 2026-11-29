@@ -1,5 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { ArrowRight, Menu, Search, Truck, X } from "lucide-react";
+import { ArrowRight, Menu, Search, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,19 +20,13 @@ export function Brand({ light = false }: { light?: boolean }) {
     <Link
       to="/"
       aria-label="CapacityLink home"
-      className={`inline-flex shrink-0 items-center gap-2.5 font-display ${light ? "rounded-md bg-background px-3 py-2" : ""}`}
+      className={`inline-flex shrink-0 items-center ${light ? "rounded-md bg-white px-2.5 py-1.5" : ""}`}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-soft">
-        <Truck size={21} strokeWidth={2.2} />
-      </span>
-      <span className="flex flex-col justify-center leading-none">
-        <span className="whitespace-nowrap text-[20px] font-extrabold text-navy">
-          Capacity<span className="text-primary">Link</span>
-        </span>
-        <span className="mt-1.5 whitespace-nowrap font-sans text-[7px] font-bold tracking-[0.16em] text-navy">
-          SMARTER LOGISTICS FOR A GREENER INDIA
-        </span>
-      </span>
+      <img
+        src="/capacitylink-logo.jpg"
+        alt="CapacityLink — Smarter Logistics for a Greener India"
+        className="h-11 w-auto shrink-0 object-contain"
+      />
     </Link>
   );
 }
