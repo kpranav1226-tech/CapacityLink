@@ -1,0 +1,4 @@
+- [x] Build responsive CapacityLink landing and supporting pages with mock information.
+- [x] Add interactive shipment search, route listings, and visual dashboard/tracking examples.
+- [x] Verify desktop and mobile presentation and interactions.
+- [x] Add a zero-API floating voice assistant for navigation, device-only profile/capacity notes, and illustrative tracking.

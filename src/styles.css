@@ -1,0 +1,128 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: "DM Sans", sans-serif;
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-navy: var(--navy);
+  --color-navy-soft: var(--navy-soft);
+  --color-sky-soft: var(--sky-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-hero-foreground: var(--hero-foreground);
+  --shadow-panel: 0 18px 50px -15px var(--shadow-color);
+  --shadow-soft: 0 10px 35px -20px var(--shadow-color);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.20 0.038 252);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.20 0.038 252);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.20 0.038 252);
+  --primary: oklch(0.55 0.20 258);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.95 0.017 255);
+  --secondary-foreground: oklch(0.31 0.06 255);
+  --muted: oklch(0.966 0.008 250);
+  --muted-foreground: oklch(0.52 0.026 251);
+  --accent: oklch(0.94 0.025 255);
+  --accent-foreground: oklch(0.42 0.14 258);
+  --destructive: oklch(0.58 0.22 26);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.91 0.014 251);
+  --input: oklch(0.91 0.014 251);
+  --ring: oklch(0.55 0.20 258);
+  --navy: oklch(0.19 0.046 255);
+  --navy-soft: oklch(0.27 0.061 255);
+  --sky-soft: oklch(0.96 0.021 241);
+  --success: oklch(0.54 0.14 159);
+  --success-soft: oklch(0.95 0.036 157);
+  --amber: oklch(0.57 0.14 70);
+  --amber-soft: oklch(0.96 0.044 82);
+  --panel: oklch(0.985 0.005 250);
+  --line: oklch(0.85 0.027 252);
+  --hero-foreground: oklch(1 0 0);
+  --shadow-color: oklch(0.28 0.065 250 / 0.15);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+button, input { font: inherit; }
+::selection { background: var(--accent); color: var(--navy); }
+.hero-scene { position: relative; isolation: isolate; background-color: var(--navy); overflow: hidden; }
+.voice-orb { position: relative; isolation: isolate; }
+.voice-orb::before,
+.voice-orb::after {
+  position: absolute;
+  z-index: -1;
+  inset: -5px;
+  border: 1px solid color-mix(in oklch, var(--primary) 52%, transparent);
+  border-radius: 9999px;
+  content: "";
+  animation: voice-orbit 3s ease-out infinite;
+  pointer-events: none;
+}
+.voice-orb::after { animation-delay: 1.5s; }
+.voice-orb-listening::before,
+.voice-orb-listening::after { animation-duration: 1.1s; border-color: var(--success); }
+.voice-listening-dots i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--primary);
+  animation: voice-dot 0.9s ease-in-out infinite alternate;
+}
+.voice-listening-dots i:nth-child(2) { animation-delay: 0.18s; }
+.voice-listening-dots i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes voice-orbit {
+  0% { opacity: 0.6; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.34); }
+}
+@keyframes voice-dot {
+  to { opacity: 0.35; transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb::before,
+  .voice-orb::after,
+  .voice-listening-dots i { animation: none; }
+}
+.hero-scene::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, oklch(0.13 0.047 250 / .92) 0%, oklch(0.13 0.047 250 / .78) 34%, oklch(0.13 0.047 250 / .12) 75%, oklch(0.13 0.047 250 / .14) 100%); }
+.hero-image { position: absolute; z-index: -2; inset: 0; height: 100%; width: 100%; object-fit: cover; object-position: center 55%; }
+.eyebrow-rule::before { content: ""; display: inline-block; vertical-align: middle; width: 24px; height: 2px; margin-right: 11px; background: currentColor; }
+.route-dash { stroke-dasharray: 6 7; animation: dash 16s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -130; } }
+.float-gentle { animation: gentle 5s ease-in-out infinite; }
+@keyframes gentle { 50% { transform: translateY(-7px); } }
+.map-grid { background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: 28px 28px; }
+.map-road { fill: none; stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+@media (max-width: 767px) { .hero-scene::after { background: linear-gradient(90deg, oklch(0.13 0.047 250 / .94), oklch(0.13 0.047 250 / .74)); } .hero-image { object-position: 63% center; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .route-dash, .float-gentle { animation: none; } *, *::before, *::after { transition-duration: .01ms !important; } }
