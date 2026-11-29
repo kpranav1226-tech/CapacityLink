@@ -32,6 +32,8 @@ type DemoContextValue = {
   generateOtp: (bookingId: string, kind: "pickup" | "delivery") => string;
   verifyOtp: (bookingId: string, kind: "pickup" | "delivery", code: string) => { ok: boolean; message: string };
   advanceStatus: (bookingId: string, status: ShipmentStatus, note?: string) => void;
+  updateShipment: (shipmentId: string, patch: Partial<Pick<ShipmentRequest, "date" | "weightKg" | "volumeM3" | "to" | "description">>) => ShipmentRequest | null;
+  updateBookingDate: (bookingId: string, newDate: string) => BookingRecord | null;
   resetDemoData: () => void;
 };
 
@@ -240,6 +242,27 @@ export function DemoProvider({ children }: { children: ReactNode }) {
               : b,
           ),
         );
+      },
+      updateShipment: (shipmentId, patch) => {
+        const target = shipments.find((s) => s.id === shipmentId);
+        if (!target) return null;
+        const updated: ShipmentRequest = { ...target, ...patch };
+        setShipments((prev) => prev.map((s) => (s.id === shipmentId ? updated : s)));
+        return updated;
+      },
+      updateBookingDate: (bookingId, newDate) => {
+        const target = bookings.find((b) => b.id === bookingId);
+        if (!target || target.status === "Cancelled" || target.status === "Delivered") return null;
+        const updated: BookingRecord = {
+          ...target,
+          date: newDate,
+          timeline: [
+            ...target.timeline,
+            { status: target.status, timestamp: nowLabel(), note: `Pickup date updated to ${newDate} (demo).` },
+          ],
+        };
+        setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
+        return updated;
       },
       resetDemoData: () => {
         setVehicles(initialListings);

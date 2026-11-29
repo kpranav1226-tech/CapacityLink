@@ -1,29 +1,34 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
-  Check,
-  CircleHelp,
+  CheckCircle2,
+  Globe,
   LoaderCircle,
-  MapPin,
   Mic,
   MicOff,
-  Navigation,
-  PackageCheck,
+  Package,
   Send,
   Sparkles,
+  Square,
+  Trash2,
   Truck,
-  UserRound,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-type AssistantAction = "profile" | "tracking" | "capacity" | null;
-type Message = { id: string; sender: "assistant" | "you"; text: string };
-type Profile = { name: string; company: string; phone: string };
-type CapacityDraft = { from: string; to: string; vehicle: string; weight: string; date: string };
-type CapacityNote = CapacityDraft & { id: string };
+import { useDemoStore } from "@/lib/demo-store";
+import { createInitialContext, processAssistantTurn } from "@/lib/voice/action-router";
+import {
+  LANGUAGE_LABELS,
+  type AssistantCard,
+  type AssistantMessage,
+  type AssistantState,
+  type ConversationContext,
+  type SupportedLanguage,
+} from "@/lib/voice/types";
 
 type RecognitionResult = { transcript: string; isFinal?: boolean };
 type RecognitionEvent = { results: ArrayLike<ArrayLike<RecognitionResult>> };
@@ -43,432 +48,538 @@ type SpeechRecognitionWindow = Window & {
   webkitSpeechRecognition?: new () => BrowserRecognition;
 };
 
-const PROFILE_STORAGE_KEY = "capacitylink.voice.profile.v1";
-const NOTES_STORAGE_KEY = "capacitylink.voice.capacity-notes.v1";
-const EMPTY_PROFILE: Profile = { name: "", company: "", phone: "" };
-const EMPTY_CAPACITY: CapacityDraft = { from: "", to: "", vehicle: "Truck", weight: "", date: "" };
+const WELCOME_MSG: AssistantMessage = {
+  id: "welcome",
+  sender: "assistant",
+  language: "en",
+  text: "Hi! I'm the CapacityLink Multilingual Voice AI. Ask in English, Telugu, Hindi, Tamil, Kannada, Malayalam, or mixed language — e.g. \"Find a truck from Chittoor to Bengaluru tomorrow\" or \"చిత్తూరు నుంచి బెంగళూరుకు రేపు సరుకు పంపాలి\".",
+  timestamp: "Demo",
+};
 
-const destinations = [
-  { path: "/", words: ["home", "homepage"] },
-  { path: "/ship-a-parcel", words: ["ship a parcel", "ship parcel", "shipment"] },
-  { path: "/find-capacity", words: ["find capacity", "available vehicles", "find vehicles"] },
-  { path: "/how-it-works", words: ["how it works", "how does it work"] },
-  { path: "/for-businesses", words: ["for businesses", "business page"] },
-  { path: "/pricing", words: ["pricing", "prices"] },
-  { path: "/about", words: ["about"] },
-] as const;
-
-function parseCapacityCommand(text: string): Partial<CapacityDraft> {
-  const parsed: Partial<CapacityDraft> = {};
-  const routeMatch = text.match(/\bfrom\s+(.+?)\s+to\s+(.+?)(?:\s+(?:with|at|for|on)\b|$)/i);
-  if (routeMatch?.[1] && routeMatch[2]) {
-    parsed.from = routeMatch[1].replace(/[,.;!?]+$/, "").trim();
-    parsed.to = routeMatch[2].replace(/[,.;!?]+$/, "").trim();
-  }
-
-  const weightMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(kg|kilograms?|tons?|tonnes?)\b/i);
-  if (weightMatch?.[1] && weightMatch[2]) {
-    const quantity = Number(weightMatch[1].replace(",", "."));
-    const isTons = /ton/i.test(weightMatch[2]);
-    parsed.weight = String(isTons ? quantity * 1000 : quantity);
-  }
-
-  const vehicleMatch = text.match(/\b(truck|van|bus|tempo)\b/i);
-  if (vehicleMatch?.[1]) parsed.vehicle = vehicleMatch[1][0]?.toUpperCase() + vehicleMatch[1].slice(1).toLowerCase();
-  return parsed;
-}
+const STATE_BADGE: Record<AssistantState, { label: string; className: string }> = {
+  IDLE: { label: "Ready", className: "bg-muted text-muted-foreground" },
+  LISTENING: { label: "Listening…", className: "bg-success-soft text-success" },
+  PROCESSING: { label: "Processing…", className: "bg-sky-soft text-primary" },
+  SPEAKING: { label: "Speaking…", className: "bg-primary/15 text-primary" },
+  CONFIRMATION_REQUIRED: { label: "Confirm Action", className: "bg-amber-soft text-amber" },
+  ERROR: { label: "Mic Error", className: "bg-destructive/15 text-destructive" },
+};
 
 export function VoiceAssistant() {
   const navigate = useNavigate();
+  const store = useDemoStore();
+
   const [open, setOpen] = useState(false);
-  const [listening, setListening] = useState(false);
+  const [state, setState] = useState<AssistantState>("IDLE");
   const [speechAvailable, setSpeechAvailable] = useState(false);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
   const [error, setError] = useState("");
-  const [transcript, setTranscript] = useState("");
-  const [command, setCommand] = useState("");
-  const [action, setAction] = useState<AssistantAction>(null);
-  const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE);
-  const [profileDraft, setProfileDraft] = useState<Profile>(EMPTY_PROFILE);
-  const [capacityDraft, setCapacityDraft] = useState<CapacityDraft>(EMPTY_CAPACITY);
-  const [capacityNotes, setCapacityNotes] = useState<CapacityNote[]>([]);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      sender: "assistant",
-      text: "Hi, I’m your CapacityLink voice assistant. Try “edit my profile,” “track my order,” or “post capacity from Chittoor to Chennai with 2 tons.”",
-    },
-  ]);
+  const [liveTranscript, setLiveTranscript] = useState("");
+  const [input, setInput] = useState("");
+  const [ctx, setCtx] = useState<ConversationContext>(createInitialContext);
+  const [messages, setMessages] = useState<AssistantMessage[]>([WELCOME_MSG]);
+
   const recognitionRef = useRef<BrowserRecognition | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const browserWindow = window as SpeechRecognitionWindow;
-    setSpeechAvailable(Boolean(browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition));
-    try {
-      const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
-      const savedNotes = localStorage.getItem(NOTES_STORAGE_KEY);
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile) as Partial<Profile>;
-        const nextProfile = {
-          name: typeof parsed.name === "string" ? parsed.name : "",
-          company: typeof parsed.company === "string" ? parsed.company : "",
-          phone: typeof parsed.phone === "string" ? parsed.phone : "",
-        };
-        setProfile(nextProfile);
-        setProfileDraft(nextProfile);
-      }
-      if (savedNotes) {
-        const parsed = JSON.parse(savedNotes) as unknown;
-        if (Array.isArray(parsed)) setCapacityNotes(parsed as CapacityNote[]);
-      }
-    } catch {
-      setError("Saved details couldn’t be read. You can still use the assistant.");
-    }
-
+    const w = window as SpeechRecognitionWindow;
+    setSpeechAvailable(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition));
     return () => {
       recognitionRef.current?.stop();
-      window.speechSynthesis?.cancel();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
 
   useEffect(() => {
-    const conversation = conversationRef.current;
-    if (conversation) conversation.scrollTop = conversation.scrollHeight;
-  }, [messages, action]);
+    if (!open || !conversationRef.current) return;
+    conversationRef.current.scrollTop = conversationRef.current.scrollHeight;
+  }, [messages, open, state]);
 
-  const addMessage = (sender: Message["sender"], text: string) => {
-    setMessages((current) => [...current.slice(-7), { id: `${Date.now()}-${current.length}`, sender, text }]);
+  const stopSpeaking = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setState((prev) => (prev === "SPEAKING" ? (ctx.pendingConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE") : prev));
   };
 
-  const speak = (text: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
+  const speak = (text: string, lang: SupportedLanguage, requiresConfirmation: boolean) => {
+    if (!voiceOutputEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-IN";
-    utterance.rate = 0.96;
+    utterance.lang = LANGUAGE_LABELS[lang].bcp47;
+    utterance.rate = 1.0;
+    utterance.onstart = () => setState("SPEAKING");
+    utterance.onend = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
+    utterance.onerror = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
     window.speechSynthesis.speak(utterance);
   };
 
-  const reply = (text: string) => {
-    addMessage("assistant", text);
-    speak(text);
-  };
+  const runTurn = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
 
-  const runCommand = (rawText: string) => {
-    const text = rawText.trim();
-    if (!text) return;
-    addMessage("you", text);
     setError("");
-    const lower = text.toLowerCase();
+    setState("PROCESSING");
 
-    const asksToNavigate = /\b(go|open|show|take me|navigate|visit|back to)\b/.test(lower);
-    const destination = destinations.find((item) => item.words.some((word) => lower.includes(word)));
-    if (destination && (asksToNavigate || destination.path === "/pricing" || destination.path === "/about")) {
-      void navigate({ to: destination.path });
-      setAction(null);
-      reply(`Opening ${destination.words[0]}.`);
-      return;
-    }
+    const userMsg: AssistantMessage = {
+      id: `u-${Date.now()}`,
+      sender: "user",
+      text: trimmed,
+      language: ctx.language,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
 
-    const nameMatch = text.match(/\b(?:my name is|name is|call me)\s+([^,.]+)/i);
-    const companyMatch = text.match(/\bcompany(?: name)?\s+(?:is|to)\s+([^,.]+)/i);
-    const phoneMatch = text.match(/\b(?:phone|mobile)(?: number)?\s+(?:is|to)\s*([+\d][\d\s()-]{8,})/i);
-    if (/\b(profile|my name is|name is|call me|company|phone|mobile)\b/i.test(text)) {
-      setProfileDraft((current) => ({
-        ...current,
-        ...(nameMatch?.[1] ? { name: nameMatch[1].trim() } : {}),
-        ...(companyMatch?.[1] ? { company: companyMatch[1].trim() } : {}),
-        ...(phoneMatch?.[1] ? { phone: phoneMatch[1].trim() } : {}),
-      }));
-      setAction("profile");
-      reply(nameMatch || companyMatch || phoneMatch
-        ? "I’ve filled in the profile details I heard. Review them and choose Save profile."
-        : "Your profile is ready to create or edit. You can say your name, company, or phone number, then save it on this device.");
-      return;
-    }
+    const outcome = processAssistantTurn(trimmed, ctx, {
+      vehicles: store.vehicles,
+      shipments: store.shipments,
+      bookings: store.bookings,
+      addVehicleCapacity: store.addVehicleCapacity,
+      addShipment: store.addShipment,
+      createBooking: store.createBooking,
+      cancelBooking: store.cancelBooking,
+      updateShipment: store.updateShipment,
+      updateBookingDate: store.updateBookingDate,
+      navigateTo: (path) => void navigate({ to: path }),
+    });
 
-    if (/\b(track|tracking|where is|status of|shipment status|order status)\b/i.test(text)) {
-      setAction("tracking");
-      const orderMatch = text.match(/\b(CL[- ]?\d{3,})\b/i);
-      reply(orderMatch?.[1]
-        ? `I can’t look up live order ${orderMatch[1]} in this prototype. Here’s the illustrative tracking example instead.`
-        : "Live orders aren’t connected yet. Here’s the illustrative tracking example.");
-      return;
-    }
+    const assistantMsg: AssistantMessage = {
+      id: `a-${Date.now() + 1}`,
+      sender: "assistant",
+      text: outcome.replyText,
+      language: outcome.nextContext.language,
+      intent: outcome.intent,
+      ...(outcome.card ? { card: outcome.card } : {}),
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
 
-    if (/\b(capacity|available truck|truck available|post (?:a )?(?:capacity|note)|add capacity|note)\b/i.test(text)) {
-      const parsed = parseCapacityCommand(text);
-      setCapacityDraft((current) => ({ ...current, ...parsed }));
-      setAction("capacity");
-      reply(parsed.from && parsed.to
-        ? `I’ve drafted a ${parsed.weight ? `${parsed.weight} kilogram ` : ""}${parsed.vehicle?.toLowerCase() ?? "vehicle"} note for ${parsed.from} to ${parsed.to}. Review it and save this example note on your device.`
-        : "Let’s draft a capacity note. Say “from Chittoor to Chennai with 2 tons” or fill in the fields below.");
-      return;
-    }
-
-    reply("I didn’t catch that action. Try “open pricing,” “edit my profile,” “track my order,” or “post capacity from Chittoor to Chennai with 2 tons.”");
+    setCtx(outcome.nextContext);
+    setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    speak(outcome.replyText, outcome.nextContext.language, outcome.requiresConfirmation);
   };
 
   const startListening = () => {
-    setOpen(true);
+    const w = window as SpeechRecognitionWindow;
+    const SpeechRec = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setState("ERROR");
+      setError("Voice recognition is not supported in this browser. Please type your command below.");
+      return;
+    }
+
+    stopSpeaking();
     setError("");
-    if (!speechAvailable) {
-      setError("Voice recognition isn’t available in this browser. You can type a command below.");
-      return;
-    }
-
-    const browserWindow = window as SpeechRecognitionWindow;
-    const Recognition = browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition;
-    if (!Recognition) {
-      setError("Voice recognition isn’t available in this browser. You can type a command below.");
-      return;
-    }
-
+    setLiveTranscript("");
     recognitionRef.current?.stop();
-    const recognition = new Recognition();
-    recognition.lang = "en-IN";
+
+    const recognition = new SpeechRec();
+    recognition.lang = LANGUAGE_LABELS[ctx.preferredLanguage === "auto" ? ctx.language : ctx.preferredLanguage].bcp47;
     recognition.continuous = false;
     recognition.interimResults = true;
+
+    let latest = "";
     recognition.onresult = (event) => {
-      const results = Array.from(event.results);
-      const interim = results.map((item) => item[0]?.transcript ?? "").join(" ").trim();
-      const finalText = results.filter((item) => item[0]?.isFinal).map((item) => item[0]?.transcript ?? "").join(" ").trim();
-      setTranscript(interim);
-      if (finalText) {
-        setTranscript("");
-        runCommand(finalText);
-        recognition.stop();
+      let text = "";
+      for (let i = 0; i < event.results.length; i += 1) {
+        text += event.results[i]?.[0]?.transcript ?? "";
+      }
+      latest = text.trim();
+      setLiveTranscript(latest);
+    };
+
+    recognition.onerror = (ev) => {
+      setState("ERROR");
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        setError("Microphone permission was denied. Allow mic access or type below.");
+      } else if (ev.error === "no-speech") {
+        setError("No speech detected. Please speak clearly or type your request.");
+      } else {
+        setError("Could not capture speech clearly. Please try again or type below.");
       }
     };
-    recognition.onerror = (event) => {
-      setListening(false);
-      setError(event.error === "not-allowed"
-        ? "Microphone permission was blocked. Allow microphone access or type a command."
-        : "Voice input stopped. You can try again or type a command.");
-    };
+
     recognition.onend = () => {
-      setListening(false);
-      setTranscript("");
-      if (recognitionRef.current === recognition) recognitionRef.current = null;
+      recognitionRef.current = null;
+      if (latest) {
+        setLiveTranscript("");
+        runTurn(latest);
+      } else {
+        setState((prev) => (prev === "LISTENING" ? "IDLE" : prev));
+      }
     };
-    recognitionRef.current = recognition;
-    setListening(true);
+
     try {
+      recognitionRef.current = recognition;
+      setState("LISTENING");
       recognition.start();
     } catch {
-      setListening(false);
-      setError("Voice input couldn’t start. You can type a command instead.");
+      setState("ERROR");
+      setError("Unable to start microphone. Please use the text input below.");
     }
   };
 
   const stopListening = () => {
     recognitionRef.current?.stop();
-    setListening(false);
+    setState("IDLE");
   };
 
-  const submitCommand = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    runCommand(command);
-    setCommand("");
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!input.trim()) return;
+    const text = input;
+    setInput("");
+    runTurn(text);
   };
 
-  const saveProfile = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setProfile(profileDraft);
-    try {
-      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profileDraft));
-      reply("Profile saved on this device. No account was created.");
-    } catch {
-      setError("This browser couldn’t save the profile. Check its storage settings and try again.");
-    }
-    setAction(null);
+  const clearConversation = () => {
+    stopSpeaking();
+    setCtx(createInitialContext());
+    setMessages([WELCOME_MSG]);
+    setError("");
+    setLiveTranscript("");
+    setState("IDLE");
   };
 
-  const saveCapacityNote = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const note: CapacityNote = { ...capacityDraft, id: String(Date.now()) };
-    const updated = [note, ...capacityNotes].slice(0, 5);
-    try {
-      localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(updated));
-      setCapacityNotes(updated);
-      setCapacityDraft(EMPTY_CAPACITY);
-      setAction(null);
-      reply(`Example capacity note saved on this device for ${note.from} to ${note.to}. It wasn’t posted to a live marketplace.`);
-    } catch {
-      setError("This browser couldn’t save the note. Check its storage settings and try again.");
-    }
-  };
-
-  return (
-    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[70] flex flex-col items-end gap-3 sm:right-6">
-      {open && (
-        <section
-          aria-label="CapacityLink voice assistant"
-          className="flex max-h-[min(70svh,590px)] w-[min(376px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-panel"
-        >
-          <div className="flex shrink-0 items-center justify-between gap-3 bg-navy px-4 py-3.5 text-hero-foreground">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hero-foreground/20 bg-primary/20 text-hero-foreground">
-                <Sparkles size={18} />
-                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-navy bg-success" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="truncate font-display text-sm font-bold">CapacityLink voice</h2>
-                <p className="mt-0.5 truncate text-[11px] text-hero-foreground/70">Browser voice · no paid assistant API</p>
+  const renderCard = (card: AssistantCard) => {
+    if (card.type === "matches") {
+      return (
+        <div className="mt-2 space-y-2">
+          <p className="text-[11px] font-bold uppercase text-primary">{card.title}</p>
+          {card.matches.slice(0, 3).map((m, idx) => (
+            <div key={m.listing.id} className="rounded-md border border-border bg-background p-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 font-bold text-navy">
+                <span>
+                  #{idx + 1} {m.listing.from} → {m.listing.to}
+                </span>
+                <span className="text-primary">{m.score}%</span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {m.listing.transporter} ({m.listing.type}) · {m.listing.date} {m.listing.when}
+              </p>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <span className="font-semibold text-navy">
+                  {m.listing.capacityKg} kg free · Est. ₹{m.estimatedCostInr.toLocaleString("en-IN")}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 px-2.5 text-[11px]"
+                  onClick={() => runTurn(`book option ${idx + 1}`)}
+                >
+                  Book #{idx + 1}
+                </Button>
               </div>
             </div>
-            <Button variant="ghost" size="icon" aria-label="Close voice assistant" className="shrink-0 text-hero-foreground hover:bg-hero-foreground/10 hover:text-hero-foreground" onClick={() => { stopListening(); setOpen(false); }}>
-              <X size={17} />
+          ))}
+        </div>
+      );
+    }
+
+    if (card.type === "reverse_load") {
+      return (
+        <div className="mt-2 space-y-2 rounded-md border border-border bg-background p-2.5 text-xs">
+          <p className="font-bold text-navy">
+            Return Leg: {card.from} → {card.to}
+          </p>
+          {card.vehicles.map((v) => (
+            <div key={v.id} className="border-t border-border pt-1.5 text-[11px]">
+              <span className="font-semibold text-navy">{v.transporter}</span> ({v.type}) · {v.capacityKg} kg free ·{" "}
+              {v.date} · ₹{v.ratePerKg}/kg
+            </div>
+          ))}
+          {card.shipments.map((s) => (
+            <div key={s.id} className="border-t border-border pt-1.5 text-[11px] text-primary">
+              Return shipment {s.id}: {s.weightKg} kg ({s.cargoCategory})
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (card.type === "confirmation") {
+      return (
+        <div className="mt-2 rounded-md border border-amber/40 bg-amber-soft/60 p-3 text-xs">
+          <p className="font-bold text-navy">Confirmation Required</p>
+          <p className="mt-1 text-foreground/85">{card.confirmation.summary}</p>
+          <div className="mt-2.5 flex gap-2">
+            <Button type="button" size="sm" className="h-7 px-3 text-xs" onClick={() => runTurn("yes")}>
+              Confirm
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => runTurn("no")}>
+              Cancel
             </Button>
           </div>
+        </div>
+      );
+    }
 
-          <div ref={conversationRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" role="log" aria-live="polite" aria-label="Assistant conversation">
-            <div className="mb-3 rounded-md border border-border bg-muted/60 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
-              Speech recognition availability and privacy depend on your browser. Profile details and example notes stay in this browser only.
-            </div>
-            {messages.map((message) => (
-              <div key={message.id} className={`flex ${message.sender === "you" ? "justify-end" : "justify-start"}`}>
-                <p className={`max-w-[88%] rounded-md px-3 py-2 text-xs leading-5 ${message.sender === "you" ? "bg-primary text-primary-foreground" : "bg-sky-soft text-foreground"}`}>
-                  {message.text}
+    if (card.type === "booking") {
+      return (
+        <div className="mt-2 rounded-md border border-success/40 bg-success-soft p-3 text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-navy">
+            <CheckCircle2 size={14} className="text-success" />
+            <span>Demo Booking {card.booking.reference}</span>
+          </div>
+          <p className="mt-1 text-foreground/80">
+            {card.booking.from} → {card.booking.to} · {card.booking.weightKg} kg · Pickup OTP:{" "}
+            <strong className="font-mono">{card.booking.pickupOtp}</strong>
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2 h-7 text-[11px]"
+            onClick={() => void navigate({ to: "/dashboard" })}
+          >
+            Open Dashboard <ArrowRight size={12} />
+          </Button>
+        </div>
+      );
+    }
+
+    if (card.type === "tracking") {
+      return (
+        <div className="mt-2 rounded-md border border-border bg-background p-2.5 text-xs">
+          <p className="font-bold text-navy">
+            {card.booking.reference} · {card.booking.status}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {card.booking.from} → {card.booking.to} ({card.booking.transporter})
+          </p>
+          <div className="mt-1.5 space-y-1 border-t border-border pt-1.5 text-[11px]">
+            {card.booking.timeline.slice(-3).map((ev, i) => (
+              <p key={i}>
+                <strong>{ev.status}</strong> ({ev.timestamp}) — {ev.note}
+              </p>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (card.type === "shipment") {
+      return (
+        <div className="mt-2 rounded-md border border-border bg-background p-2.5 text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-navy">
+            <Package size={13} className="text-primary" /> Shipment {card.shipment.id}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {card.shipment.from} → {card.shipment.to} · {card.shipment.weightKg} kg · {card.shipment.date}
+          </p>
+        </div>
+      );
+    }
+
+    if (card.type === "listing") {
+      return (
+        <div className="mt-2 rounded-md border border-border bg-background p-2.5 text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-navy">
+            <Truck size={13} className="text-primary" /> Listed {card.listing.id}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {card.listing.from} → {card.listing.to} · {card.listing.capacityKg} kg free · ₹{card.listing.ratePerKg}/kg
+          </p>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const badge = STATE_BADGE[state];
+
+  return (
+    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 sm:bottom-6 sm:right-6">
+      {open && (
+        <section
+          aria-label="CapacityLink Multilingual Voice Assistant"
+          className="flex max-h-[82vh] w-[min(94vw,410px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-panel"
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-navy px-4 py-3 text-hero-foreground">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                <Sparkles size={15} />
+              </span>
+              <div>
+                <p className="font-display text-sm font-bold leading-none">CapacityLink Voice AI</p>
+                <p className="mt-1 text-[10px] text-hero-foreground/70">
+                  Multilingual · Demo Mode · {LANGUAGE_LABELS[ctx.language].native}
                 </p>
               </div>
-            ))}
-            {listening && (
-              <div className="flex items-center gap-2 text-xs font-medium text-primary" role="status">
-                <span className="voice-listening-dots inline-flex items-center gap-1" aria-hidden="true"><i /><i /><i /></span>
-                {transcript || "Listening…"}
-              </div>
-            )}
-            {error && <p className="rounded-md border border-amber/30 bg-amber-soft px-3 py-2 text-xs leading-5 text-foreground" role="status">{error}</p>}
-
-            {action === "profile" && (
-              <form className="space-y-3 rounded-md border border-border bg-card p-3" onSubmit={saveProfile}>
-                <div className="flex items-center gap-2 text-sm font-bold text-navy"><UserRound size={16} className="text-primary" /> Your profile</div>
-                <AssistantField label="Name" value={profileDraft.name} onChange={(value) => setProfileDraft((current) => ({ ...current, name: value }))} placeholder="Your name" />
-                <AssistantField label="Company (optional)" value={profileDraft.company} onChange={(value) => setProfileDraft((current) => ({ ...current, company: value }))} placeholder="Company name" />
-                <AssistantField label="Phone (optional)" value={profileDraft.phone} onChange={(value) => setProfileDraft((current) => ({ ...current, phone: value }))} placeholder="Phone number" />
-                <p className="text-[11px] leading-4 text-muted-foreground">Saved in this browser only. This doesn’t create a login.</p>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setAction(null)}>Cancel</Button>
-                  <Button type="submit" size="sm"><Check size={14} /> Save profile</Button>
-                </div>
-                {profile.name && <span className="sr-only">Previously saved profile for {profile.name}</span>}
-              </form>
-            )}
-
-            {action === "tracking" && (
-              <div className="space-y-3 rounded-md border border-border bg-card p-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-navy"><Navigation size={16} className="text-primary" /> Example shipment</div>
-                <div className="rounded-md bg-amber-soft px-3 py-2 text-[11px] leading-4 text-foreground">Illustrative tracking only · no live orders are connected</div>
-                <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1 text-center">
-                  <TrackingPoint city="Chittoor" label="Picked up" complete />
-                  <ArrowRight size={13} className="text-line" />
-                  <TrackingPoint city="Hosur" label="In transit" current />
-                  <ArrowRight size={13} className="text-line" />
-                  <TrackingPoint city="Bengaluru" label="Destination" />
-                </div>
-                <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => setAction(null)}>Done</Button>
-              </div>
-            )}
-
-            {action === "capacity" && (
-              <form className="space-y-3 rounded-md border border-border bg-card p-3" onSubmit={saveCapacityNote}>
-                <div className="flex items-center gap-2 text-sm font-bold text-navy"><Truck size={16} className="text-primary" /> Capacity note</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <AssistantField label="From" value={capacityDraft.from} onChange={(value) => setCapacityDraft((current) => ({ ...current, from: value }))} placeholder="Origin city" required />
-                  <AssistantField label="To" value={capacityDraft.to} onChange={(value) => setCapacityDraft((current) => ({ ...current, to: value }))} placeholder="Destination" required />
-                  <AssistantField label="Vehicle" value={capacityDraft.vehicle} onChange={(value) => setCapacityDraft((current) => ({ ...current, vehicle: value }))} placeholder="Truck" required />
-                  <AssistantField label="Available kg" value={capacityDraft.weight} onChange={(value) => setCapacityDraft((current) => ({ ...current, weight: value }))} placeholder="e.g. 2000" type="number" required />
-                </div>
-                <AssistantField label="Departure date (optional)" value={capacityDraft.date} onChange={(value) => setCapacityDraft((current) => ({ ...current, date: value }))} type="date" />
-                <p className="text-[11px] leading-4 text-muted-foreground">Saved in this browser only; it won’t be published to a live marketplace.</p>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setAction(null)}>Cancel</Button>
-                  <Button type="submit" size="sm"><Check size={14} /> Save example note</Button>
-                </div>
-                {capacityNotes.length > 0 && <p className="text-[11px] text-muted-foreground">{capacityNotes.length} example {capacityNotes.length === 1 ? "note" : "notes"} saved on this device.</p>}
-              </form>
-            )}
-          </div>
-
-          <div className="shrink-0 border-t border-border bg-background px-3 pb-3 pt-2.5">
-            <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-              <QuickCommand icon={<UserRound size={12} />} label="Profile" onClick={() => runCommand("Edit my profile")} />
-              <QuickCommand icon={<PackageCheck size={12} />} label="Track" onClick={() => runCommand("Track my order")} />
-              <QuickCommand icon={<Truck size={12} />} label="Capacity" onClick={() => runCommand("Post a capacity note")} />
             </div>
-            <form onSubmit={submitCommand} className="flex items-center gap-2">
-              <Input value={command} onChange={(event) => setCommand(event.target.value)} aria-label="Type a voice assistant command" placeholder="Type a command…" className="h-10 min-w-0 flex-1 text-sm" />
-              <Button type="button" variant={listening ? "destructive" : "outline"} size="icon" aria-label={listening ? "Stop listening" : speechAvailable ? "Speak a command" : "Voice recognition unavailable"} title={speechAvailable ? "Speak a command" : "Voice recognition unavailable in this browser"} onClick={listening ? stopListening : startListening}>
-                {listening ? <MicOff size={17} /> : speechAvailable ? <Mic size={17} /> : <CircleHelp size={17} />}
+            <div className="flex items-center gap-1">
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.className}`}>
+                {badge.label}
+              </span>
+              {state === "SPEAKING" && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
+                  aria-label="Stop speaking"
+                  title="Stop speaking"
+                  onClick={stopSpeaking}
+                >
+                  <Square size={13} />
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
+                aria-label={voiceOutputEnabled ? "Mute voice output" : "Enable voice output"}
+                title={voiceOutputEnabled ? "Mute voice output" : "Enable voice output"}
+                onClick={() => {
+                  if (voiceOutputEnabled) stopSpeaking();
+                  setVoiceOutputEnabled(!voiceOutputEnabled);
+                }}
+              >
+                {voiceOutputEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
               </Button>
-              <Button type="submit" size="icon" aria-label="Send command" disabled={!command.trim()}><Send size={16} /></Button>
-            </form>
-            <p className="mt-2 text-center text-[10px] leading-4 text-muted-foreground">
-              {speechAvailable ? "Tap the microphone and allow browser access to speak." : "Voice input isn’t supported here; type a command instead."}
-            </p>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
+                aria-label="Clear conversation"
+                title="Clear conversation"
+                onClick={clearConversation}
+              >
+                <Trash2 size={14} />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-hero-foreground hover:bg-hero-foreground/15"
+                aria-label="Close voice assistant"
+                onClick={() => setOpen(false)}
+              >
+                <X size={15} />
+              </Button>
+            </div>
           </div>
+
+          {/* Language bar */}
+          <div className="flex items-center justify-between gap-2 border-b border-border bg-panel px-3 py-1.5 text-[11px]">
+            <span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
+              <Globe size={12} /> Language:
+            </span>
+            <select
+              aria-label="Assistant language"
+              value={ctx.preferredLanguage}
+              onChange={(e) => {
+                const val = e.target.value as SupportedLanguage | "auto";
+                setCtx((prev) => ({
+                  ...prev,
+                  preferredLanguage: val,
+                  language: val === "auto" ? prev.language : val,
+                }));
+              }}
+              className="rounded border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-navy"
+            >
+              <option value="auto">Auto-detect (EN/TE/HI/TA/KN/ML/MR)</option>
+              {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((code) => (
+                <option key={code} value={code}>
+                  {LANGUAGE_LABELS[code].name} ({LANGUAGE_LABELS[code].native})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Conversation */}
+          <div ref={conversationRef} className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
+            {messages.map((m) => (
+              <div key={m.id} className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
+                <div
+                  className={`max-w-[90%] rounded-lg px-3 py-2 leading-relaxed ${
+                    m.sender === "user"
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-panel text-foreground"
+                  }`}
+                >
+                  <p>{m.text}</p>
+                  {m.card && renderCard(m.card)}
+                </div>
+                <span className="mt-0.5 px-1 text-[10px] text-muted-foreground">
+                  {m.sender === "user" ? "You" : "CapacityLink AI"} · {LANGUAGE_LABELS[m.language].name}
+                </span>
+              </div>
+            ))}
+            {liveTranscript && (
+              <div className="rounded-md border border-dashed border-primary/50 bg-sky-soft px-3 py-2 text-xs text-navy">
+                Hearing: <em>{liveTranscript}</em>
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+
+          {/* Quick prompts */}
+          <div className="flex gap-1.5 overflow-x-auto border-t border-border bg-panel px-3 py-2">
+            {[
+              "Find a truck from Chittoor to Bengaluru tomorrow",
+              "Find return cargo",
+              "What is the status of my booking?",
+              "చిత్తూరు నుంచి బెంగళూరుకు రేపు సరుకు పంపాలి",
+            ].map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => runTurn(sample)}
+                className="shrink-0 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-navy hover:border-primary hover:text-primary"
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
+
+          {/* Input + Mic */}
+          <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-border bg-card p-3">
+            <Button
+              type="button"
+              size="icon"
+              variant={state === "LISTENING" ? "destructive" : "outline"}
+              aria-label={state === "LISTENING" ? "Stop listening" : "Start voice input"}
+              title={speechAvailable ? "Speak in English, Telugu, Hindi, Tamil, Kannada, Malayalam, or Marathi" : "Speech recognition unavailable in this browser"}
+              onClick={state === "LISTENING" ? stopListening : startListening}
+              className="shrink-0"
+            >
+              {state === "LISTENING" ? <MicOff size={16} /> : state === "PROCESSING" ? <LoaderCircle size={16} className="animate-spin" /> : <Mic size={16} />}
+            </Button>
+            <Input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Speak or type in any supported language..."
+              aria-label="Voice or text command"
+              className="h-9 text-xs"
+            />
+            <Button type="submit" size="icon" aria-label="Send message" className="shrink-0">
+              <Send size={15} />
+            </Button>
+          </form>
         </section>
       )}
 
-      <div className="flex items-center gap-2">
-        {!open && <span className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-navy shadow-soft">Voice assistant</span>}
-        <Button
-          type="button"
-          size="icon"
-          aria-label={open ? "Close voice assistant" : "Open voice assistant"}
-          title={open ? "Close voice assistant" : "Open voice assistant"}
-          className={`voice-orb h-14 w-14 rounded-full shadow-panel ${listening ? "voice-orb-listening" : ""}`}
-          onClick={() => {
-            if (open) {
-              stopListening();
-              setOpen(false);
-            } else {
-              setOpen(true);
-            }
-          }}
-        >
-          {listening ? <LoaderCircle size={21} className="animate-spin" /> : open ? <X size={21} /> : <Mic size={21} />}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function AssistantField({
-  label,
-  value,
-  onChange,
-  placeholder,
-  type = "text",
-  required = false,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  type?: string;
-  required?: boolean;
-}) {
-  return (
-    <label className="block min-w-0 space-y-1">
-      <span className="block text-[10px] font-bold uppercase text-muted-foreground">{label}</span>
-      <Input type={type} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} required={required} min={type === "number" ? "1" : undefined} className="h-9 text-xs" />
-    </label>
-  );
-}
-
-function QuickCommand({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) {
-  return <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-[10px]" onClick={onClick}>{icon}{label}</Button>;
-}
-
-function TrackingPoint({ city, label, complete = false, current = false }: { city: string; label: string; complete?: boolean; current?: boolean }) {
-  const Icon = complete ? Check : current ? MapPin : CircleHelp;
-  return (
-    <div className="flex min-w-0 flex-col items-center gap-1">
-      <span className={`flex h-7 w-7 items-center justify-center rounded-full ${complete ? "bg-success-soft text-success" : current ? "bg-sky-soft text-primary" : "bg-muted text-muted-foreground"}`}><Icon size={13} /></span>
-      <span className="truncate text-[10px] font-bold text-foreground">{city}</span>
-      <span className="text-[9px] text-muted-foreground">{label}</span>
+      {/* Floating Launcher */}
+      <Button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label={open ? "Minimize voice assistant" : "Open CapacityLink Voice AI"}
+        className={`voice-orb h-13 gap-2 rounded-full px-5 shadow-panel ${state === "LISTENING" ? "voice-orb-listening" : ""}`}
+      >
+        <Mic size={18} />
+        <span className="font-display text-xs font-bold sm:text-sm">Voice AI</span>
+      </Button>
     </div>
   );
 }
