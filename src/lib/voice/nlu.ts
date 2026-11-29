@@ -169,21 +169,60 @@ function extractTargetPage(text: string): string | undefined {
   return undefined;
 }
 
-function extractLanguageSwitch(text: string): SupportedLanguage | undefined {
-  const lower = text.toLowerCase();
+export function detectLanguageSwitchCommand(text: string): SupportedLanguage | undefined {
+  const lower = text.toLowerCase().trim();
+  if (!lower) return undefined;
+
   const hasSwitchCue =
-    /\b(speak|switch|talk|change|use|reply|respond|language|voice|baat|bolo|matladu|matladandi|maarchandi|badlo)\b/i.test(lower) ||
-    /(మాట్లాడండి|మార్చండి|భాష|बात करो|बोलो|बदलो|भाषा|பேசுங்கள்|ಮಾತನಾಡಿ|സംസാരിക്കൂ|बोला)/.test(text);
+    /\b(speak|switch|talk|change|use|reply|respond|language|voice|back|go back|set|convert|translate|baat|bolo|matladu|matladandi|maarchandi|maarchu|maarandi|cheyandi|badlo|badaliye|pesa|pesunga|mathadi|samsarikku|bola)\b/i.test(
+      lower,
+    ) ||
+    /(మాట్లాడ|మార్చ|మారండి|మళ్లీ|మళ్ళీ|భాష|చేంజ్|స్విచ్|బ్యాక్|చేయండి|వెబ్సైట్|వెబ్‌సైట్|बात|बोलो|बोलें|बदल|वापस|भाषा|स्विच|चेंज|लैंग्वेज|பேசு|மாற்று|மொழி|ಮಾತನಾಡಿ|ಬದಲಿಸಿ|ಭಾಷೆ|സംസാരിക്ക|മാറ്റ|ഭാഷ|बोला|बदला|भाषा)/.test(
+      text,
+    );
+
   if (!hasSwitchCue) return undefined;
 
-  if (/\btelugu\b/i.test(lower) || /(తెలుగు|तेलुगु|தெலுங்கு|ತೆಲುಗು)/.test(text)) return "te";
-  if (/\bhindi\b/i.test(lower) || /(హిందీ|हिन्दी|हिंदी|இந்தி|ಹಿಂದಿ)/.test(text)) return "hi";
-  if (/\btamil\b/i.test(lower) || /(తమిళ|तमिल|தமிழ்|தமிழில்|ತಮಿಳು)/.test(text)) return "ta";
-  if (/\bkannada\b/i.test(lower) || /(కన్నడ|कन्नड़|கன்னடம்|ಕನ್ನಡ)/.test(text)) return "kn";
-  if (/\bmalayalam\b/i.test(lower) || /(మలయాళ|मलयालम|മലയാളം|മലയാളത്തിൽ)/.test(text)) return "ml";
-  if (/\bmarathi\b/i.test(lower) || /(మరాఠీ|मराठी)/.test(text)) return "mr";
-  if (/\benglish\b/i.test(lower) || /(ఇంగ్లీష్|अंग्रेज़ी|अंग्रेजी|ஆங்கிலம்|ஆங்கிலத்தில்|ಇಂಗ್ಲಿಷ್)/.test(text)) return "en";
+  if (/\benglish\b/i.test(lower) || /(ఇంగ్లీష్|ఇంగ్లీషు|ఆంగ్ల|अंग्रेज़ी|अंग्रेजी|इंग्लिश|ஆங்கில|ಇಂಗ್ಲಿಷ್|ഇംഗ്ലീഷ്|इंग्रजी)/.test(text)) {
+    return "en";
+  }
+  if (/\btelugu\b/i.test(lower) || /(తెలుగు|तेलुगु|तेलुगू|தெலுங்கு|ತೆಲುಗು|തെലുങ്ക്)/.test(text)) {
+    return "te";
+  }
+  if (/\bhindi\b/i.test(lower) || /(హిందీ|हिन्दी|हिंदी|இந்தி|ಹಿಂದಿ|ഹിന്ദി)/.test(text)) {
+    return "hi";
+  }
+  if (/\btamil\b/i.test(lower) || /(తమిళ|तमिल|தமிழ்|தமிழில்|ತಮಿಳು|തമിഴ്)/.test(text)) {
+    return "ta";
+  }
+  if (/\bkannada\b/i.test(lower) || /(కన్నడ|कन्नड़|கன்னடம்|ಕನ್ನಡ|കന്നഡ)/.test(text)) {
+    return "kn";
+  }
+  if (/\bmalayalam\b/i.test(lower) || /(మలయాళ|मलयालम|മലയാളം|മലയാളത്തിൽ|மலையாளம்)/.test(text)) {
+    return "ml";
+  }
+  if (/\bmarathi\b/i.test(lower) || /(మరాఠీ|मराठी|மராத்தி|ಮರಾಠಿ|മറാത്തി)/.test(text)) {
+    return "mr";
+  }
   return undefined;
+}
+
+export function stripLanguageSwitchClause(text: string): string {
+  return text
+    .replace(
+      /(?:\band\b|\balso\b|\bthen\b|మరియు|और)?\s*(?:change|switch|set|go back|speak|talk|reply)\s+(?:the\s+)?(?:entire\s+)?(?:website\s+|interface\s+|app\s+|voice\s+)?(?:language\s+)?(?:back\s+)?(?:to|in)\s+(?:english|telugu|hindi|tamil|kannada|malayalam|marathi)\b[.!]?/gi,
+      "",
+    )
+    .replace(
+      /(?:వెబ్సైట్|వెబ్‌సైట్|భాషను|మళ్లీ)?\s*(?:తెలుగు|ఇంగ్లీష్|హిందీ)(?:లోకి|లో|కు)?\s*(?:మార్చండి|మార్చు|మారండి|మాట్లాడండి)[.!]?/g,
+      "",
+    )
+    .replace(/^[\s,.;]+|[\s,.;]+$/g, "")
+    .trim();
+}
+
+function extractLanguageSwitch(text: string): SupportedLanguage | undefined {
+  return detectLanguageSwitchCommand(text);
 }
 
 export function extractEntities(text: string): ExtractedEntities {

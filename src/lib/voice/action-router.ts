@@ -1,7 +1,13 @@
 import type { BookingRecord, CargoCategory, Listing, ShipmentRequest, VehicleType } from "@/lib/listings";
 import type { NewVehicleInput, ProfileVehicle, UserProfile } from "@/lib/demo-store";
 import { findReverseLoadOpportunities, matchCapacity, type MatchResult } from "@/lib/matching";
-import { detectIntent, detectLanguage, extractEntities } from "./nlu";
+import {
+  detectIntent,
+  detectLanguage,
+  detectLanguageSwitchCommand,
+  extractEntities,
+  stripLanguageSwitchClause,
+} from "./nlu";
 import {
   msgAskMissing,
   msgCancelled,
@@ -19,6 +25,7 @@ import type {
   ConversationContext,
   ExtractedEntities,
   PendingConfirmation,
+  SupportedLanguage,
 } from "./types";
 
 export type AppActions = {
@@ -55,6 +62,7 @@ export type RouterOutcome = {
   card?: AssistantCard;
   requiresConfirmation: boolean;
   speechControl?: "stop" | "resume" | "repeat" | "slower";
+  languageSwitchedTo?: SupportedLanguage;
 };
 
 function mergeEntities(prev: ExtractedEntities, next: ExtractedEntities): ExtractedEntities {
@@ -316,11 +324,54 @@ export function processAssistantTurn(
   ctx: ConversationContext,
   app: AppActions,
 ): RouterOutcome {
+  // Priority 1: Independent global language-switch detection (works regardless of current UI/ASR language)
+  const priorityTargetLang = detectLanguageSwitchCommand(rawText);
+  if (priorityTargetLang) {
+    const switchMsg = msgLanguageSwitched(priorityTargetLang);
+    const switchedCtx: ConversationContext = {
+      ...ctx,
+      language: priorityTargetLang,
+      preferredLanguage: priorityTargetLang,
+      lastAssistantReply: switchMsg,
+    };
+    const isVoiceOnly = /\bvoice\b/i.test(rawText);
+    const switchIntent: AssistantIntent = isVoiceOnly ? "SET_VOICE_LANGUAGE" : "CHANGE_LANGUAGE";
+
+    const remainder = stripLanguageSwitchClause(rawText);
+    if (remainder.length >= 4) {
+      const remEntities = extractEntities(remainder);
+      const remIntent = detectIntent(remainder, remEntities, switchedCtx);
+      if (remIntent !== "UNKNOWN" && remIntent !== "CHANGE_LANGUAGE" && remIntent !== "SET_VOICE_LANGUAGE") {
+        const followUp = processAssistantTurn(remainder, switchedCtx, app);
+        const combinedReply = `${switchMsg} ${followUp.replyText}`;
+        return {
+          ...followUp,
+          replyText: combinedReply,
+          languageSwitchedTo: priorityTargetLang,
+          nextContext: {
+            ...followUp.nextContext,
+            language: priorityTargetLang,
+            preferredLanguage: priorityTargetLang,
+            lastAssistantReply: combinedReply,
+          },
+        };
+      }
+    }
+
+    return {
+      replyText: switchMsg,
+      intent: switchIntent,
+      requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      languageSwitchedTo: priorityTargetLang,
+      nextContext: switchedCtx,
+    };
+  }
+
   const detectedLang = ctx.preferredLanguage === "auto" ? detectLanguage(rawText, ctx.language) : ctx.preferredLanguage;
   const freshEntities = extractEntities(rawText);
   const intent = detectIntent(rawText, freshEntities, ctx);
 
-  // Language switch — preserves all active workflow entities, matches, bookings & pending confirmations
+  // Fallback language switch if detectIntent caught it via another path
   if ((intent === "CHANGE_LANGUAGE" || intent === "SET_VOICE_LANGUAGE") && freshEntities.targetLanguage) {
     const newLang = freshEntities.targetLanguage;
     const replyText = msgLanguageSwitched(newLang);
@@ -328,6 +379,7 @@ export function processAssistantTurn(
       replyText,
       intent,
       requiresConfirmation: Boolean(ctx.pendingConfirmation),
+      languageSwitchedTo: newLang,
       nextContext: { ...ctx, language: newLang, preferredLanguage: newLang, lastAssistantReply: replyText },
     };
   }

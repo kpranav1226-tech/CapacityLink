@@ -1,6 +1,7 @@
 import { initialBookings, initialShipments, listings } from "@/lib/listings";
 import type { ProfileVehicle, UserProfile } from "@/lib/demo-store";
 import { createInitialContext, processAssistantTurn, type AppActions } from "@/lib/voice/action-router";
+import { prepareSpeechText } from "@/lib/voice/speech-processor";
 import type { AssistantIntent, ConversationContext, SupportedLanguage } from "@/lib/voice/types";
 
 type TestRow = {
@@ -320,6 +321,101 @@ const mlSwitch = processAssistantTurn("Switch the website to Malayalam.", coldCm
 if (mlSwitch.nextContext.language !== "ml" || mlSwitch.nextContext.lastMatches.length !== 2) {
   throw new Error("Scenario C Malayalam switch failed to preserve refrigerated context");
 }
+
+// 31-39: Natural Multilingual Voice AI & Bidirectional Language-Switching Priority Engine
+const teCtx = record("REG-31", "Switch to Telugu.", "CHANGE_LANGUAGE", "Switch en -> te", createInitialContext(), h.app, (o) => ({
+  ok: o.languageSwitchedTo === "te" && o.nextContext.language === "te",
+  actualAction: `switchedTo=${o.languageSwitchedTo}`,
+})).nextContext;
+
+record("REG-32", "Change the website to English.", "CHANGE_LANGUAGE", "Switch te -> en (English command while in Telugu)", teCtx, h.app, (o) => ({
+  ok: o.languageSwitchedTo === "en" && o.nextContext.language === "en",
+  actualAction: `switchedTo=${o.languageSwitchedTo}`,
+}));
+
+record("REG-33", "మళ్లీ ఇంగ్లీష్లో మాట్లాడండి.", "CHANGE_LANGUAGE", "Switch te -> en (Telugu command)", teCtx, h.app, (o) => ({
+  ok: o.languageSwitchedTo === "en" && o.nextContext.language === "en",
+  actualAction: `switchedTo=${o.languageSwitchedTo}`,
+}));
+
+record("REG-34", "Website language English కి change చేయండి.", "CHANGE_LANGUAGE", "Switch te -> en (Mixed Te+En)", teCtx, h.app, (o) => ({
+  ok: o.languageSwitchedTo === "en" && o.nextContext.language === "en",
+  actualAction: `switchedTo=${o.languageSwitchedTo}`,
+}));
+
+record("REG-35", "చేంజ్ ది వెబ్సైట్ టు ఇంగ్లీష్", "CHANGE_LANGUAGE", "Switch te -> en (Phonetic Telugu ASR)", teCtx, h.app, (o) => ({
+  ok: o.languageSwitchedTo === "en" && o.nextContext.language === "en",
+  actualAction: `switchedTo=${o.languageSwitchedTo}`,
+}));
+
+// REG-36: Telugu speech processor strips IDs/markdown & converts currency/routes
+const processedTe = prepareSpeechText("**CL-DEMO-009**: Chittoor → Bengaluru · 500 kg · ₹12/kg", "te");
+const reg36Ok =
+  !processedTe.includes("CL-DEMO-009") &&
+  !processedTe.includes("**") &&
+  processedTe.includes("నుంచి") &&
+  processedTe.includes("కిలోలు") &&
+  processedTe.includes("రూపాయలు");
+results.push({
+  id: "REG-36",
+  question: "SpeechProcessor(te)",
+  language: "te",
+  expectedIntent: "FIND_CAPACITY",
+  detectedIntent: "FIND_CAPACITY",
+  entities: "{}",
+  expectedAction: "Natural Telugu TTS text without IDs/markdown",
+  actualAction: processedTe,
+  pass: reg36Ok,
+});
+
+// REG-37: Context preservation across language switch (search -> switch to Telugu -> book second option)
+const sCtx37 = processAssistantTurn("Find available capacity from Chittoor to Bengaluru for 500 kg.", createInitialContext(), h.app).nextContext;
+const teCtx37 = processAssistantTurn("Change to Telugu.", sCtx37, h.app).nextContext;
+record("REG-37", "Book the second option.", "BOOK_CAPACITY", "Preserve matches across en->te switch", teCtx37, h.app, (o) => ({
+  ok: o.nextContext.lastMatches.length > 0 && (o.requiresConfirmation || /2|second|రెండో/i.test(o.replyText)),
+  actualAction: `matches=${o.nextContext.lastMatches.length}, confirm=${o.requiresConfirmation}`,
+}));
+
+// REG-38: Rapid language switching en -> te -> en -> hi -> te -> en
+let rapidCtx = createInitialContext();
+const rapidSeq: Array<[string, SupportedLanguage]> = [
+  ["Switch to Telugu.", "te"],
+  ["Go back to English.", "en"],
+  ["वेबसाइट को हिन्दी में बदलो।", "hi"],
+  ["వెబ్సైట్ భాషను తెలుగులోకి మార్చండి.", "te"],
+  ["వెబ్సైట్ను ఇంగ్లీష్లోకి మార్చు.", "en"],
+];
+let rapidOk = true;
+for (const [cmd, exp] of rapidSeq) {
+  const outR = processAssistantTurn(cmd, rapidCtx, h.app);
+  if (outR.languageSwitchedTo !== exp || outR.nextContext.language !== exp) rapidOk = false;
+  rapidCtx = outR.nextContext;
+}
+results.push({
+  id: "REG-38",
+  question: "Rapid switch en->te->en->hi->te->en",
+  language: rapidCtx.language,
+  expectedIntent: "CHANGE_LANGUAGE",
+  detectedIntent: "CHANGE_LANGUAGE",
+  entities: "{}",
+  expectedAction: "All 5 rapid switches succeed without stale state",
+  actualAction: `finalLang=${rapidCtx.language}`,
+  pass: rapidOk && rapidCtx.language === "en",
+});
+
+// REG-39: Combined logistics + language switch preserves logistics workflow
+record(
+  "REG-39",
+  "Find a truck from Chittoor to Bengaluru and change to Telugu.",
+  "FIND_CAPACITY",
+  "Switch to Telugu AND execute Chittoor->Bengaluru search",
+  createInitialContext(),
+  h.app,
+  (o) => ({
+    ok: o.languageSwitchedTo === "te" && o.nextContext.language === "te" && o.nextContext.lastMatches.length > 0,
+    actualAction: `lang=${o.nextContext.language}, matches=${o.nextContext.lastMatches.length}`,
+  }),
+);
 
 // Print structured regression report
 const passed = results.filter((r) => r.pass).length;

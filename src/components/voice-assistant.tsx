@@ -6,6 +6,7 @@ import {
   Mic,
   MicOff,
   Package,
+  RotateCcw,
   Send,
   Sparkles,
   Square,
@@ -21,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { useDemoStore } from "@/lib/demo-store";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { createInitialContext, processAssistantTurn } from "@/lib/voice/action-router";
-import { selectBestFemaleVoice } from "@/lib/voice/speech-voices";
+import { speakWithProvider, stopTtsPlayback, type TtsPlaybackInfo } from "@/lib/voice/tts-provider";
 import {
   LANGUAGE_LABELS,
   type AssistantCard,
@@ -69,6 +70,7 @@ export function VoiceAssistant() {
   const [error, setError] = useState("");
   const [liveTranscript, setLiveTranscript] = useState("");
   const [input, setInput] = useState("");
+  const [ttsInfo, setTtsInfo] = useState<TtsPlaybackInfo | null>(null);
   const [ctx, setCtx] = useState<ConversationContext>(() => ({
     ...createInitialContext(),
     language: i18n.voiceLanguage,
@@ -79,6 +81,14 @@ export function VoiceAssistant() {
 
   const recognitionRef = useRef<BrowserRecognition | null>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  const i18nRef = useRef(i18n);
+  i18nRef.current = i18n;
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const voiceEnabledRef = useRef(voiceOutputEnabled);
+  voiceEnabledRef.current = voiceOutputEnabled;
 
   // Keep assistant synchronized with Settings → Language & Voice
   useEffect(() => {
@@ -95,7 +105,7 @@ export function VoiceAssistant() {
     setSpeechAvailable(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition));
     return () => {
       recognitionRef.current?.stop();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      stopTtsPlayback();
     };
   }, []);
 
@@ -105,73 +115,77 @@ export function VoiceAssistant() {
   }, [messages, open, state]);
 
   const stopSpeaking = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    setState((prev) => (prev === "SPEAKING" ? (ctx.pendingConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE") : prev));
+    stopTtsPlayback();
+    setState((prev) => (prev === "SPEAKING" ? (ctxRef.current.pendingConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE") : prev));
   };
 
   const speak = (text: string, lang: SupportedLanguage, rate: number, requiresConfirmation: boolean) => {
-    if (!voiceOutputEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) {
+    if (!voiceEnabledRef.current) {
       setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (i18n.preferFemaleVoice) {
-      const chosen = selectBestFemaleVoice(window.speechSynthesis.getVoices(), lang);
-      if (chosen.voice) utterance.voice = chosen.voice;
-    }
-    utterance.lang = LANGUAGE_LABELS[lang].bcp47;
-    utterance.rate = rate;
-    utterance.pitch = i18n.preferFemaleVoice ? 1.05 : 1.0;
-    utterance.onstart = () => setState("SPEAKING");
-    utterance.onend = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
-    utterance.onerror = () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE");
-    window.speechSynthesis.speak(utterance);
+    void speakWithProvider({
+      text,
+      lang,
+      rate,
+      preferFemale: i18nRef.current.preferFemaleVoice,
+      onStart: (info) => {
+        setTtsInfo(info);
+        setState("SPEAKING");
+      },
+      onEnd: () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE"),
+      onError: () => setState(requiresConfirmation ? "CONFIRMATION_REQUIRED" : "IDLE"),
+    });
   };
 
   const runTurn = (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
 
+    stopTtsPlayback();
     setError("");
     setState("PROCESSING");
+
+    const activeCtx = ctxRef.current;
+    const activeI18n = i18nRef.current;
+    const activeStore = storeRef.current;
 
     const userMsg: AssistantMessage = {
       id: `u-${Date.now()}`,
       sender: "user",
       text: trimmed,
-      language: ctx.language,
+      language: activeCtx.language,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
-    const outcome = processAssistantTurn(trimmed, ctx, {
-      vehicles: store.vehicles,
-      shipments: store.shipments,
-      bookings: store.bookings,
-      profile: store.profile,
-      addVehicleCapacity: store.addVehicleCapacity,
-      addShipment: store.addShipment,
-      createBooking: store.createBooking,
-      cancelBooking: store.cancelBooking,
-      updateShipment: store.updateShipment,
-      updateBookingDate: store.updateBookingDate,
-      updateProfile: store.updateProfile,
-      addProfileVehicle: store.addProfileVehicle,
-      removeProfileVehicle: store.removeProfileVehicle,
-      addPreferredRoute: store.addPreferredRoute,
-      removePreferredRoute: store.removePreferredRoute,
+    const outcome = processAssistantTurn(trimmed, activeCtx, {
+      vehicles: activeStore.vehicles,
+      shipments: activeStore.shipments,
+      bookings: activeStore.bookings,
+      profile: activeStore.profile,
+      addVehicleCapacity: activeStore.addVehicleCapacity,
+      addShipment: activeStore.addShipment,
+      createBooking: activeStore.createBooking,
+      cancelBooking: activeStore.cancelBooking,
+      updateShipment: activeStore.updateShipment,
+      updateBookingDate: activeStore.updateBookingDate,
+      updateProfile: activeStore.updateProfile,
+      addProfileVehicle: activeStore.addProfileVehicle,
+      removeProfileVehicle: activeStore.removeProfileVehicle,
+      addPreferredRoute: activeStore.addPreferredRoute,
+      removePreferredRoute: activeStore.removePreferredRoute,
       navigateTo: (path) => void navigate({ to: path }),
     });
 
     // Global website language update when user switches language via voice command
-    if (outcome.intent === "CHANGE_LANGUAGE" || outcome.intent === "SET_VOICE_LANGUAGE") {
-      const newLang = outcome.nextContext.language;
-      i18n.setInterfaceLanguage(newLang);
-      i18n.setVoiceLanguage(newLang);
+    const switchedLang =
+      outcome.languageSwitchedTo ??
+      (outcome.intent === "CHANGE_LANGUAGE" || outcome.intent === "SET_VOICE_LANGUAGE" ? outcome.nextContext.language : undefined);
+    if (switchedLang) {
+      activeI18n.setInterfaceLanguage(switchedLang);
+      activeI18n.setVoiceLanguage(switchedLang);
     } else if (outcome.intent === "SLOWER_SPEECH") {
-      i18n.setSpeechRate(outcome.nextContext.speechRate);
+      activeI18n.setSpeechRate(outcome.nextContext.speechRate);
     }
 
     const updatedCtx: ConversationContext = {
@@ -189,6 +203,7 @@ export function VoiceAssistant() {
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
+    ctxRef.current = updatedCtx;
     setCtx(updatedCtx);
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
 
@@ -199,7 +214,7 @@ export function VoiceAssistant() {
     speak(outcome.replyText, updatedCtx.language, updatedCtx.speechRate, outcome.requiresConfirmation);
   };
 
-  const startListening = () => {
+  const startListening = (overrideBcp47?: string) => {
     const w = window as SpeechRecognitionWindow;
     const SpeechRec = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     if (!SpeechRec) {
@@ -214,11 +229,12 @@ export function VoiceAssistant() {
     recognitionRef.current?.stop();
 
     const recognition = new SpeechRec();
-    recognition.lang = LANGUAGE_LABELS[i18n.voiceLanguage].bcp47;
+    recognition.lang = overrideBcp47 ?? LANGUAGE_LABELS[i18nRef.current.voiceLanguage].bcp47;
     recognition.continuous = false;
     recognition.interimResults = true;
 
     let latest = "";
+    let hadError = false;
     recognition.onresult = (event) => {
       let text = "";
       for (let i = 0; i < event.results.length; i += 1) {
@@ -229,13 +245,18 @@ export function VoiceAssistant() {
     };
 
     recognition.onerror = (ev) => {
+      hadError = true;
       setState("ERROR");
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
         setError("Microphone permission was denied. Allow mic access or type below.");
+      } else if (ev.error === "language-not-supported") {
+        setError(
+          `Browser speech recognition does not support ${LANGUAGE_LABELS[i18nRef.current.voiceLanguage].name} here. Retry in English or type below.`,
+        );
       } else if (ev.error === "no-speech") {
-        setError("No speech detected. Please speak clearly or type your request.");
+        setError("No speech detected. Tap Retry to speak again or type your request below.");
       } else {
-        setError("Could not capture speech clearly. Please try again or type below.");
+        setError("Could not capture speech clearly. Tap Retry or type below.");
       }
     };
 
@@ -244,7 +265,7 @@ export function VoiceAssistant() {
       if (latest) {
         setLiveTranscript("");
         runTurn(latest);
-      } else {
+      } else if (!hadError) {
         setState((prev) => (prev === "LISTENING" ? "IDLE" : prev));
       }
     };
@@ -507,7 +528,14 @@ export function VoiceAssistant() {
               </span>
               <div>
                 <p className="font-display text-sm font-bold leading-none">{i18n.t.assistant.title}</p>
-                <p className="mt-1 text-[10px] text-hero-foreground/70">{i18n.t.assistant.subtitle}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-[10px] text-hero-foreground/75">
+                  <span>{LANGUAGE_LABELS[i18n.voiceLanguage].native}</span>
+                  {ttsInfo?.note && !ttsInfo.exactLanguageMatch && (
+                    <span className="rounded bg-amber/20 px-1 py-0.5 text-[9px] text-amber-soft" title={ttsInfo.note}>
+                      Fallback Voice
+                    </span>
+                  )}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -590,9 +618,31 @@ export function VoiceAssistant() {
               </div>
             )}
             {error && (
-              <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {error}
-              </p>
+              <div role="alert" className="space-y-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <p>{error}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-6 border-destructive/30 px-2 text-[10px] text-destructive hover:bg-destructive/15"
+                    onClick={() => startListening()}
+                  >
+                    <RotateCcw size={11} /> Retry
+                  </Button>
+                  {i18n.voiceLanguage !== "en" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 border-primary/30 px-2 text-[10px] text-primary hover:bg-sky-soft"
+                      onClick={() => startListening("en-IN")}
+                    >
+                      <Mic size={11} /> Speak English
+                    </Button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 
@@ -620,9 +670,9 @@ export function VoiceAssistant() {
               type="button"
               size="icon"
               variant={state === "LISTENING" ? "destructive" : "outline"}
-              aria-label={state === "LISTENING" ? "Stop listening" : "Start voice input"}
+              aria-label={state === "LISTENING" ? "Stop listening" : state === "SPEAKING" ? "Interrupt and speak" : "Start voice input"}
               title={speechAvailable ? "Start voice input" : "Speech recognition unavailable in this browser"}
-              onClick={state === "LISTENING" ? stopListening : startListening}
+              onClick={() => (state === "LISTENING" ? stopListening() : startListening())}
               className="shrink-0"
             >
               {state === "LISTENING" ? <MicOff size={16} /> : state === "PROCESSING" ? <LoaderCircle size={16} className="animate-spin" /> : <Mic size={16} />}

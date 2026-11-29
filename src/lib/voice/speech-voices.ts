@@ -29,8 +29,9 @@ function scoreVoice(v: SpeechSynthesisVoice, targetLang: SupportedLanguage): num
   else if (vLang.startsWith("en")) score += 20;
   else return -1;
 
-  // Prefer natural / neural / Google / Microsoft voices over robotic defaults
-  if (/natural|neural|online|google/i.test(vName)) score += 25;
+  // Prefer natural / neural / Google / Microsoft Online voices over robotic defaults
+  if (/natural|neural|online/i.test(vName)) score += 40;
+  else if (/google/i.test(vName)) score += 30;
 
   // Strongly prefer female voices
   if (FEMALE_MARKERS.test(vName)) score += 45;

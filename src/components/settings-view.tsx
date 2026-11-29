@@ -3,6 +3,7 @@ import { Globe, RotateCcw, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { selectBestFemaleVoice } from "@/lib/voice/speech-voices";
+import { fetchServerTtsStatus, speakWithProvider, stopTtsPlayback } from "@/lib/voice/tts-provider";
 import { LANGUAGE_LABELS, type SupportedLanguage } from "@/lib/voice/types";
 
 const PREVIEW_SAMPLES: Record<SupportedLanguage, string> = {
@@ -35,33 +36,32 @@ export function SettingsView() {
 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [previewing, setPreviewing] = useState(false);
+  const [serverTts, setServerTts] = useState<{ neuralAvailable: boolean; provider: string } | null>(null);
 
   useEffect(() => {
+    void fetchServerTtsStatus().then(setServerTts);
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const load = () => setVoices(window.speechSynthesis.getVoices());
     load();
     window.speechSynthesis.addEventListener?.("voiceschanged", load);
     return () => {
       window.speechSynthesis.removeEventListener?.("voiceschanged", load);
+      stopTtsPlayback();
     };
   }, []);
 
   const voiceInfo = useMemo(() => selectBestFemaleVoice(voices, voiceLanguage), [voices, voiceLanguage]);
 
   const handlePreview = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(PREVIEW_SAMPLES[voiceLanguage]);
-    if (preferFemaleVoice && voiceInfo.voice) {
-      utterance.voice = voiceInfo.voice;
-    }
-    utterance.lang = LANGUAGE_LABELS[voiceLanguage].bcp47;
-    utterance.rate = speechRate;
-    utterance.pitch = preferFemaleVoice ? 1.05 : 1.0;
-    utterance.onstart = () => setPreviewing(true);
-    utterance.onend = () => setPreviewing(false);
-    utterance.onerror = () => setPreviewing(false);
-    window.speechSynthesis.speak(utterance);
+    void speakWithProvider({
+      text: PREVIEW_SAMPLES[voiceLanguage],
+      lang: voiceLanguage,
+      rate: speechRate,
+      preferFemale: preferFemaleVoice,
+      onStart: () => setPreviewing(true),
+      onEnd: () => setPreviewing(false),
+      onError: () => setPreviewing(false),
+    });
   };
 
   return (
@@ -178,9 +178,11 @@ export function SettingsView() {
             <div className="rounded-md border border-border bg-panel p-3.5 text-xs">
               <p className="font-semibold text-navy">Active Voice: {voiceInfo.voiceName}</p>
               <p className="mt-1 text-muted-foreground">
-                {voiceInfo.isFemale
-                  ? "Female voice active for this language."
-                  : voiceInfo.note ?? "Using browser default voice."}
+                {serverTts?.neuralAvailable
+                  ? `Server Neural TTS (${serverTts.provider}) is active for natural ${LANGUAGE_LABELS[voiceLanguage].name} speech.`
+                  : voiceInfo.isFemale
+                    ? "Browser female voice active for this language (configure AZURE_SPEECH_KEY or GOOGLE_TTS_API_KEY for cloud neural voices)."
+                    : voiceInfo.note ?? "Using browser fallback voice."}
               </p>
             </div>
           </div>

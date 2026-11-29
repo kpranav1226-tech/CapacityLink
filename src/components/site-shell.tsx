@@ -1,5 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { ArrowRight, Menu, Search, X } from "lucide-react";
+import { ArrowRight, Menu, Search, Settings, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -84,6 +84,17 @@ export function SiteHeader() {
               <Search size={19} />
             </Button>
             <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              aria-label={t.nav.settings}
+              title={t.nav.settings}
+            >
+              <Link to="/settings">
+                <Settings size={19} />
+              </Link>
+            </Button>
+            <Button
               variant="ghost"
               className="font-semibold"
               onClick={() => {
@@ -125,6 +136,16 @@ export function SiteHeader() {
                 <ArrowRight size={15} />
               </Link>
             ))}
+            <Link
+              to="/settings"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center justify-between border-b border-border py-3 text-sm font-semibold text-foreground hover:text-primary"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Settings size={15} /> {t.nav.settings}
+              </span>
+              <ArrowRight size={15} />
+            </Link>
             <div className="flex gap-2 pt-4 md:hidden">
               <Button
                 variant="outline"
@@ -134,10 +155,10 @@ export function SiteHeader() {
                   setModal("login");
                 }}
               >
-                Log in
+                {t.nav.login}
               </Button>
               <Button asChild className="flex-1" onClick={() => setMenuOpen(false)}>
-                <Link to="/find-capacity">Find Capacity</Link>
+                <Link to="/find-capacity">{t.nav.findCapacity}</Link>
               </Button>
             </div>
           </nav>
