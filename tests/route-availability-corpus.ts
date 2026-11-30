@@ -1,0 +1,411 @@
+import { listings as DEMO_LISTINGS } from "@/lib/listings";
+import type { SupportedLanguage } from "@/lib/voice/types";
+
+export interface RouteTestCase {
+  id: string;
+  language: SupportedLanguage;
+  question: string;
+  expectedOrigin: string;
+  expectedDestination: string;
+  expectedWeightKg?: number;
+  expectedAvailable: boolean;
+  expectedVehicleId?: string;
+}
+
+const UNAVAILABLE_ROUTES: Array<{ from: string; to: string }> = [
+  { from: "Chittoor", to: "Mumbai" },
+  { from: "Bengaluru", to: "Kolkata" },
+  { from: "Tirupati", to: "Delhi" },
+  { from: "Hyderabad", to: "Chandigarh" },
+  { from: "Chennai", to: "Lucknow" },
+  { from: "Vijayawada", to: "Jaipur" },
+  { from: "Bengaluru", to: "Chittoor" }, // Reverse route check
+];
+
+const CITY_LOC: Record<SupportedLanguage, Record<string, { plain: string; from: string; to: string }>> = {
+  en: {},
+  te: {
+    Chittoor: { plain: "చిత్తూరు", from: "చిత్తూరు నుంచి", to: "చిత్తూరుకు" },
+    Bengaluru: { plain: "బెంగళూరు", from: "బెంగళూరు నుంచి", to: "బెంగళూరుకు" },
+    Chennai: { plain: "చెన్నై", from: "చెన్నై నుంచి", to: "చెన్నైకి" },
+    Hyderabad: { plain: "హైదరాబాద్", from: "హైదరాబాద్ నుంచి", to: "హైదరాబాద్‌కు" },
+    Vijayawada: { plain: "విజయవాడ", from: "విజయవాడ నుంచి", to: "విజయవాడకు" },
+    Mumbai: { plain: "ముంబై", from: "ముంబై నుంచి", to: "ముంబైకి" },
+    Pune: { plain: "పుణె", from: "పుణె నుంచి", to: "పుణెకు" },
+    Delhi: { plain: "ఢిల్లీ", from: "ఢిల్లీ నుంచి", to: "ఢిల్లీకి" },
+    Jaipur: { plain: "జైపూర్", from: "జైపూర్ నుంచి", to: "జైపూర్‌కు" },
+    Kolkata: { plain: "కోల్‌కతా", from: "కోల్‌కతా నుంచి", to: "కోల్‌కతాకు" },
+    Bhubaneswar: { plain: "భువనేశ్వర్", from: "భువనేశ్వర్ నుంచి", to: "భువనేశ్వర్‌కు" },
+    Ahmedabad: { plain: "అహ్మదాబాద్", from: "అహ్మదాబాద్ నుంచి", to: "అహ్మదాబాద్‌కు" },
+    Kochi: { plain: "కొచ్చి", from: "కొచ్చి నుంచి", to: "కొచ్చికి" },
+    Lucknow: { plain: "లక్నో", from: "లక్నో నుంచి", to: "లక్నోకు" },
+    Guwahati: { plain: "గౌహతి", from: "గౌహతి నుంచి", to: "గౌహతికి" },
+    Siliguri: { plain: "సిలిగురి", from: "సిలిగురి నుంచి", to: "సిలిగురికి" },
+    Nagpur: { plain: "నాగ్పూర్", from: "నాగ్పూర్ నుంచి", to: "నాగ్పూర్‌కు" },
+    Bhopal: { plain: "భోపాల్", from: "భోపాల్ నుంచి", to: "భోపాల్‌కు" },
+    Coimbatore: { plain: "కోయంబత్తూరు", from: "కోయంబత్తూరు నుంచి", to: "కోయంబత్తూరుకు" },
+    Madurai: { plain: "మదురై", from: "మదురై నుంచి", to: "మదురైకి" },
+    Visakhapatnam: { plain: "విశాఖపట్నం", from: "విశాఖపట్నం నుంచి", to: "విశాఖపట్నంకు" },
+    Surat: { plain: "సూరత్", from: "సూరత్ నుంచి", to: "సూరత్‌కు" },
+    Vadodara: { plain: "వడోదర", from: "వడోదర నుంచి", to: "వడోదరకు" },
+    Patna: { plain: "పాట్నా", from: "పాట్నా నుంచి", to: "పాట్నాకు" },
+    Ranchi: { plain: "రాంచీ", from: "రాంచీ నుంచి", to: "రాంచీకి" },
+    Tirupati: { plain: "తిరుపతి", from: "తిరుపతి నుంచి", to: "తిరుపతికి" },
+    Chandigarh: { plain: "చండీగఢ్", from: "చండీగఢ్ నుంచి", to: "చండీగఢ్‌కు" },
+    Nashik: { plain: "నాసిక్", from: "నాసిక్ నుంచి", to: "నాసిక్‌కు" },
+    Mysuru: { plain: "మైసూరు", from: "మైసూరు నుంచి", to: "మైసూరుకు" },
+    Raipur: { plain: "రాయ్‌పూర్", from: "రాయ్‌పూర్ నుంచి", to: "రాయ్‌పూర్‌కు" },
+    Mangaluru: { plain: "మంగళూరు", from: "మంగళూరు నుంచి", to: "మంగళూరుకు" },
+    Amritsar: { plain: "అమృత్‌సర్", from: "అమృత్‌సర్ నుంచి", to: "అమృత్‌సర్‌కు" },
+    Ludhiana: { plain: "లుధియానా", from: "లుధియానా నుంచి", to: "లుధియానాకు" },
+    Kanpur: { plain: "కాన్పూర్", from: "కాన్పూర్ నుంచి", to: "కాన్పూర్‌కు" },
+    Varanasi: { plain: "వారణాసి", from: "వారణాసి నుంచి", to: "వారణాసికి" },
+    Salem: { plain: "సేలం", from: "సేలం నుంచి", to: "సేలంకు" },
+    Jodhpur: { plain: "జోధ్‌పూర్", from: "జోధ్‌పూర్ నుంచి", to: "జోధ్‌పూర్‌కు" },
+    Guntur: { plain: "గుంటూరు", from: "గుంటూరు నుంచి", to: "గుంటూరుకు" },
+    Indore: { plain: "ఇండోర్", from: "ఇండోర్ నుంచి", to: "ఇండోర్‌కు" },
+    Cuttack: { plain: "కటక్", from: "కటక్ నుంచి", to: "కటక్‌కు" },
+    Anantapur: { plain: "అనంతపురం", from: "అనంతపురం నుంచి", to: "అనంతపురంకు" },
+  },
+  hi: {
+    Chittoor: { plain: "चित्तूर", from: "चित्तूर से", to: "चित्तूर तक" },
+    Bengaluru: { plain: "बेंगलुरु", from: "बेंगलुरु से", to: "बेंगलुरु तक" },
+    Chennai: { plain: "चेन्नई", from: "चेन्नई से", to: "चेन्नई तक" },
+    Hyderabad: { plain: "हैदराबाद", from: "हैदराबाद से", to: "हैदराबाद तक" },
+    Vijayawada: { plain: "विजयवाड़ा", from: "विजयवाड़ा से", to: "विजयवाड़ा तक" },
+    Mumbai: { plain: "मुंबई", from: "मुंबई से", to: "मुंबई तक" },
+    Pune: { plain: "पुणे", from: "पुणे से", to: "पुणे तक" },
+    Delhi: { plain: "दिल्ली", from: "दिल्ली से", to: "दिल्ली तक" },
+    Jaipur: { plain: "जयपुर", from: "जयपुर से", to: "जयपुर तक" },
+    Kolkata: { plain: "कोलकाता", from: "कोलकाता से", to: "कोलकाता तक" },
+    Bhubaneswar: { plain: "भुवनेश्वर", from: "भुवनेश्वर से", to: "भुवनेश्वर तक" },
+    Ahmedabad: { plain: "अहमदाबाद", from: "अहमदाबाद से", to: "अहमदाबाद तक" },
+    Kochi: { plain: "कोच्चि", from: "कोच्चि से", to: "कोच्चि तक" },
+    Lucknow: { plain: "लखनऊ", from: "लखनऊ से", to: "लखनऊ तक" },
+    Guwahati: { plain: "गुवाहाटी", from: "गुवाहाटी से", to: "गुवाहाटी तक" },
+    Siliguri: { plain: "सिलीगुड़ी", from: "सिलीगुड़ी से", to: "सिलीगुड़ी तक" },
+    Nagpur: { plain: "नागपुर", from: "नागपुर से", to: "नागपुर तक" },
+    Bhopal: { plain: "भोपाल", from: "भोपाल से", to: "भोपाल तक" },
+    Coimbatore: { plain: "कोयंबटूर", from: "कोयंबटूर से", to: "कोयंबटूर तक" },
+    Madurai: { plain: "मदुरै", from: "मदुरै से", to: "मदुरै तक" },
+    Visakhapatnam: { plain: "विशाखापट्टनम", from: "विशाखापट्टनम से", to: "विशाखापट्टनम तक" },
+    Surat: { plain: "सूरत", from: "सूरत से", to: "सूरत तक" },
+    Vadodara: { plain: "वडोदरा", from: "वडोदरा से", to: "वडोदरा तक" },
+    Patna: { plain: "पटना", from: "पटना से", to: "पटना तक" },
+    Ranchi: { plain: "रांची", from: "रांची से", to: "रांची तक" },
+    Tirupati: { plain: "तिरुपति", from: "तिरुपति से", to: "तिरुपति तक" },
+    Chandigarh: { plain: "चंडीगढ़", from: "चंडीगढ़ से", to: "चंडीगढ़ तक" },
+    Nashik: { plain: "नासिक", from: "नासिक से", to: "नासिक तक" },
+    Mysuru: { plain: "मैसूर", from: "मैसूर से", to: "मैसूर तक" },
+    Raipur: { plain: "रायपुर", from: "रायपुर से", to: "रायपुर तक" },
+    Mangaluru: { plain: "मंगलुरु", from: "मंगलुरु से", to: "मंगलुरु तक" },
+    Amritsar: { plain: "अमृतसर", from: "अमृतसर से", to: "अमृतसर तक" },
+    Ludhiana: { plain: "लुधियाना", from: "लुधियाना से", to: "लुधियाना तक" },
+    Kanpur: { plain: "कानपुर", from: "कानपुर से", to: "कानपुर तक" },
+    Varanasi: { plain: "वाराणसी", from: "वाराणसी से", to: "वाराणसी तक" },
+    Salem: { plain: "सेलम", from: "सेलम से", to: "सेलम तक" },
+    Jodhpur: { plain: "जोधपुर", from: "जोधपुर से", to: "जोधपुर तक" },
+    Guntur: { plain: "गुंटूर", from: "गुंटूर से", to: "गुंटूर तक" },
+    Indore: { plain: "इंदौर", from: "इंदौर से", to: "इंदौर तक" },
+    Cuttack: { plain: "कटक", from: "कटक से", to: "कटक तक" },
+    Anantapur: { plain: "अनंतपुर", from: "अनंतपुर से", to: "अनंतपुर तक" },
+  },
+  ta: {
+    Chittoor: { plain: "சித்தூர்", from: "சித்தூரிலிருந்து", to: "சித்தூருக்கு" },
+    Bengaluru: { plain: "பெங்களூர்", from: "பெங்களூரிலிருந்து", to: "பெங்களூருக்கு" },
+    Chennai: { plain: "சென்னை", from: "சென்னையிலிருந்து", to: "சென்னைக்கு" },
+    Hyderabad: { plain: "ஹைதராபாத்", from: "ஹைதராபாத்திலிருந்து", to: "ஹைதராபாத்துக்கு" },
+    Vijayawada: { plain: "விஜயவாடா", from: "விஜயவாடாவிலிருந்து", to: "விஜயவாடாவுக்கு" },
+    Mumbai: { plain: "மும்பை", from: "மும்பையிலிருந்து", to: "மும்பைக்கு" },
+    Pune: { plain: "புனே", from: "புனேவிலிருந்து", to: "புனேவுக்கு" },
+    Delhi: { plain: "டெல்லி", from: "டெல்லியிலிருந்து", to: "டெல்லிக்கு" },
+    Jaipur: { plain: "ஜெய்ப்பூர்", from: "ஜெய்ப்பூரிலிருந்து", to: "ஜெய்ப்பூருக்கு" },
+    Kolkata: { plain: "கொல்கத்தா", from: "கொல்கத்தாவிலிருந்து", to: "கொல்கத்தாவுக்கு" },
+    Bhubaneswar: { plain: "புவனேஸ்வர்", from: "புவனேஸ்வரிலிருந்து", to: "புவனேஸ்வருக்கு" },
+    Ahmedabad: { plain: "அகமதாபாத்", from: "அகமதாபாத்திலிருந்து", to: "அகமதாபாத்துக்கு" },
+    Kochi: { plain: "கொச்சி", from: "கொச்சியிலிருந்து", to: "கொச்சிக்கு" },
+    Lucknow: { plain: "லக்னோ", from: "லக்னோவிலிருந்து", to: "லக்னோவுக்கு" },
+    Guwahati: { plain: "கவுகாத்தி", from: "கவுகாத்தியிலிருந்து", to: "கவுகாத்திக்கு" },
+    Siliguri: { plain: "சிலிகுரி", from: "சிலிகுரியிலிருந்து", to: "சிலிகுரிக்கு" },
+    Nagpur: { plain: "நாக்பூர்", from: "நாக்பூரிலிருந்து", to: "நாக்பூருக்கு" },
+    Bhopal: { plain: "போபால்", from: "போபாலிலிருந்து", to: "போபாலுக்கு" },
+    Coimbatore: { plain: "கோயம்புத்தூர்", from: "கோயம்புத்தூரிலிருந்து", to: "கோயம்புத்தூருக்கு" },
+    Madurai: { plain: "மதுரை", from: "மதுரையிலிருந்து", to: "மதுரைக்கு" },
+    Visakhapatnam: { plain: "விசாகப்பட்டினம்", from: "விசாகப்பட்டினத்திலிருந்து", to: "விசாகப்பட்டினத்துக்கு" },
+    Surat: { plain: "சூரத்", from: "சூரத்திலிருந்து", to: "சூரத்துக்கு" },
+    Vadodara: { plain: "வதோதரா", from: "வதோதராவிலிருந்து", to: "வதோதராவுக்கு" },
+    Patna: { plain: "பாட்னா", from: "பாட்னாவிலிருந்து", to: "பாட்னாவுக்கு" },
+    Ranchi: { plain: "ராஞ்சி", from: "ராஞ்சியிலிருந்து", to: "ராஞ்சிக்கு" },
+    Tirupati: { plain: "திருப்பதி", from: "திருப்பதியிலிருந்து", to: "திருப்பதிக்கு" },
+    Chandigarh: { plain: "சண்டிகர்", from: "சண்டிகரிலிருந்து", to: "சண்டிகருக்கு" },
+    Nashik: { plain: "நாசிக்", from: "நாசிக்கிலிருந்து", to: "நாசிக்குக்கு" },
+    Mysuru: { plain: "மைசூர்", from: "மைசூரிலிருந்து", to: "மைசூருக்கு" },
+    Raipur: { plain: "ராய்ப்பூர்", from: "ராய்ப்பூரிலிருந்து", to: "ராய்ப்பூருக்கு" },
+    Mangaluru: { plain: "மங்களூர்", from: "மங்களூரிலிருந்து", to: "மங்களூருக்கு" },
+    Amritsar: { plain: "அமிர்தசரஸ்", from: "அமிர்தசரஸிலிருந்து", to: "அமிர்தசரஸுக்கு" },
+    Ludhiana: { plain: "லூதியானா", from: "லூதியானாவிலிருந்து", to: "லூதியானாவுக்கு" },
+    Kanpur: { plain: "கான்பூர்", from: "கான்பூரிலிருந்து", to: "கான்பூருக்கு" },
+    Varanasi: { plain: "வாரணாசி", from: "வாரணாசியிலிருந்து", to: "வாரணாசிக்கு" },
+    Salem: { plain: "சேலம்", from: "சேலத்திலிருந்து", to: "சேலத்துக்கு" },
+    Jodhpur: { plain: "ஜோத்பூர்", from: "ஜோத்பூரிலிருந்து", to: "ஜோத்பூருக்கு" },
+    Guntur: { plain: "குண்டூர்", from: "குண்டூரிலிருந்து", to: "குண்டூருக்கு" },
+    Indore: { plain: "இந்தூர்", from: "இந்தூரிலிருந்து", to: "இந்தூருக்கு" },
+    Cuttack: { plain: "கட்டாக்", from: "கட்டாக்கிலிருந்து", to: "கட்டாக்குக்கு" },
+    Anantapur: { plain: "அனந்தபூர்", from: "அனந்தபூரிலிருந்து", to: "அனந்தபூருக்கு" },
+  },
+  kn: {
+    Chittoor: { plain: "ಚಿತ್ತೂರು", from: "ಚಿತ್ತೂರಿನಿಂದ", to: "ಚಿತ್ತೂರಿಗೆ" },
+    Bengaluru: { plain: "ಬೆಂಗಳೂರು", from: "ಬೆಂಗಳೂರಿನಿಂದ", to: "ಬೆಂಗಳೂರಿಗೆ" },
+    Chennai: { plain: "ಚೆನ್ನೈ", from: "ಚೆನ್ನೈನಿಂದ", to: "ಚೆನ್ನೈಗೆ" },
+    Hyderabad: { plain: "ಹೈದರಾಬಾದ್", from: "ಹೈದರಾಬಾದ್ನಿಂದ", to: "ಹೈದರಾಬಾದ್ಗೆ" },
+    Vijayawada: { plain: "ವಿಜಯವಾಡ", from: "ವಿಜಯವಾಡದಿಂದ", to: "ವಿಜಯವಾಡಕ್ಕೆ" },
+    Mumbai: { plain: "ಮುಂಬೈ", from: "ಮುಂಬೈನಿಂದ", to: "ಮುಂಬೈಗೆ" },
+    Pune: { plain: "ಪುಣೆ", from: "ಪುಣೆಯಿಂದ", to: "ಪುಣೆಗೆ" },
+    Delhi: { plain: "ದೆಹಲಿ", from: "ದೆಹಲಿಯಿಂದ", to: "ದೆಹಲಿಗೆ" },
+    Jaipur: { plain: "ಜೈಪುರ", from: "ಜೈಪುರದಿಂದ", to: "ಜೈಪುರಕ್ಕೆ" },
+    Kolkata: { plain: "ಕೋಲ್ಕತ್ತಾ", from: "ಕೋಲ್ಕತ್ತಾದಿಂದ", to: "ಕೋಲ್ಕತ್ತಾಗೆ" },
+    Bhubaneswar: { plain: "ಭುವನೇಶ್ವರ", from: "ಭುವನೇಶ್ವರದಿಂದ", to: "ಭುವನೇಶ್ವರಕ್ಕೆ" },
+    Ahmedabad: { plain: "ಅಹಮದಾಬಾದ್", from: "ಅಹಮದಾಬಾದ್ನಿಂದ", to: "ಅಹಮದಾಬಾದ್ಗೆ" },
+    Kochi: { plain: "ಕೊಚ್ಚಿ", from: "ಕೊಚ್ಚಿಯಿಂದ", to: "ಕೊಚ್ಚಿಗೆ" },
+    Lucknow: { plain: "ಲಕ್ನೋ", from: "ಲಕ್ನೋದಿಂದ", to: "ಲಕ್ನೋಗೆ" },
+    Guwahati: { plain: "ಗುವಾಹಟಿ", from: "ಗುವಾಹಟಿಯಿಂದ", to: "ಗುವಾಹಟಿಗೆ" },
+    Siliguri: { plain: "ಸಿಲಿಗುರಿ", from: "ಸಿಲಿಗುರಿಯಿಂದ", to: "ಸಿಲಿಗುರಿಗೆ" },
+    Nagpur: { plain: "ನಾಗ್ಪುರ", from: "ನಾಗ್ಪುರದಿಂದ", to: "ನಾಗ್ಪುರಕ್ಕೆ" },
+    Bhopal: { plain: "ಭೋಪಾಲ್", from: "ಭೋಪಾಲ್ನಿಂದ", to: "ಭೋಪಾಲ್ಗೆ" },
+    Coimbatore: { plain: "ಕೊಯಮತ್ತೂರು", from: "ಕೊಯಮತ್ತೂರಿನಿಂದ", to: "ಕೊಯಮತ್ತೂರಿಗೆ" },
+    Madurai: { plain: "ಮದುರೈ", from: "ಮದುರೈನಿಂದ", to: "ಮದುರೈಗೆ" },
+    Visakhapatnam: { plain: "ವಿಶಾಖಪಟ್ಟಣ", from: "ವಿಶಾಖಪಟ್ಟಣದಿಂದ", to: "ವಿಶಾಖಪಟ್ಟಣಕ್ಕೆ" },
+    Surat: { plain: "ಸೂರತ್", from: "ಸೂರತ್ನಿಂದ", to: "ಸೂರತ್ಗೆ" },
+    Vadodara: { plain: "ವಡೋದರ", from: "ವಡೋದರದಿಂದ", to: "ವಡೋದರಕ್ಕೆ" },
+    Patna: { plain: "ಪಾಟ್ನಾ", from: "ಪಾಟ್ನಾದಿಂದ", to: "ಪಾಟ್ನಾಗೆ" },
+    Ranchi: { plain: "ರಾಂಚಿ", from: "ರಾಂಚಿಯಿಂದ", to: "ರಾಂಚಿಗೆ" },
+    Tirupati: { plain: "ತಿರುಪತಿ", from: "ತಿರುಪತಿಯಿಂದ", to: "ತಿರುಪತಿಗೆ" },
+    Chandigarh: { plain: "ಚಂಡೀಗಢ", from: "ಚಂಡೀಗಢದಿಂದ", to: "ಚಂಡೀಗಢಕ್ಕೆ" },
+    Nashik: { plain: "ನಾಸಿಕ್", from: "ನಾಸಿಕ್ನಿಂದ", to: "ನಾಸಿಕ್ಗೆ" },
+    Mysuru: { plain: "ಮೈಸೂರು", from: "ಮೈಸೂರಿನಿಂದ", to: "ಮೈಸೂರಿಗೆ" },
+    Raipur: { plain: "ರಾಯ್ಪುರ", from: "ರಾಯ್ಪುರದಿಂದ", to: "ರಾಯ್ಪುರಕ್ಕೆ" },
+    Mangaluru: { plain: "ಮಂಗಳೂರು", from: "ಮಂಗಳೂರಿನಿಂದ", to: "ಮಂಗಳೂರಿಗೆ" },
+    Amritsar: { plain: "ಅಮೃತಸರ", from: "ಅಮೃತಸರದಿಂದ", to: "ಅಮೃತಸರಕ್ಕೆ" },
+    Ludhiana: { plain: "ಲುಧಿಯಾನ", from: "ಲುಧಿಯಾನದಿಂದ", to: "ಲುಧಿಯಾನಕ್ಕೆ" },
+    Kanpur: { plain: "ಕಾನ್ಪುರ", from: "ಕಾನ್ಪುರದಿಂದ", to: "ಕಾನ್ಪುರಕ್ಕೆ" },
+    Varanasi: { plain: "ವಾರಣಾಸಿ", from: "ವಾರಣಾಸಿಯಿಂದ", to: "ವಾರಣಾಸಿಗೆ" },
+    Salem: { plain: "ಸೇಲಂ", from: "ಸೇಲಂನಿಂದ", to: "ಸೇಲಂಗೆ" },
+    Jodhpur: { plain: "ಜೋಧ್ಪುರ", from: "ಜೋಧ್ಪುರದಿಂದ", to: "ಜೋಧ್ಪುರಕ್ಕೆ" },
+    Guntur: { plain: "ಗುಂಟೂರು", from: "ಗುಂಟೂರಿನಿಂದ", to: "ಗುಂಟೂರಿಗೆ" },
+    Indore: { plain: "ಇಂದೋರ್", from: "ಇಂದೋರ್ನಿಂದ", to: "ಇಂದೋರ್ಗೆ" },
+    Cuttack: { plain: "ಕಟಕ್", from: "ಕಟಕ್ನಿಂದ", to: "ಕಟಕ್ಗೆ" },
+    Anantapur: { plain: "ಅನಂತಪುರ", from: "ಅನಂತಪುರದಿಂದ", to: "ಅನಂತಪುರಕ್ಕೆ" },
+  },
+  ml: {
+    Chittoor: { plain: "ചിറ്റൂർ", from: "ചിറ്റൂരിൽ നിന്ന്", to: "ചിറ്റൂരിലേക്ക്" },
+    Bengaluru: { plain: "ബെംഗളൂരു", from: "ബെംഗളൂരുവിൽ നിന്ന്", to: "ബെംഗളൂരുവിലേക്ക്" },
+    Chennai: { plain: "ചെന്നൈ", from: "ചെന്നൈയിൽ നിന്ന്", to: "ചെന്നൈയിലേക്ക്" },
+    Hyderabad: { plain: "ഹൈദരാബാദ്", from: "ഹൈദരാബാദിൽ നിന്ന്", to: "ഹൈദരാബാദിലേക്ക്" },
+    Vijayawada: { plain: "വിജയവാഡ", from: "വിജയവാഡയിൽ നിന്ന്", to: "വിജയവാഡയിലേക്ക്" },
+    Mumbai: { plain: "മുംബൈ", from: "മുംബൈയിൽ നിന്ന്", to: "മുംബൈയിലേക്ക്" },
+    Pune: { plain: "പൂനെ", from: "പൂനെയിൽ നിന്ന്", to: "പൂനെയിലേക്ക്" },
+    Delhi: { plain: "ഡൽഹി", from: "ഡൽഹിയിൽ നിന്ന്", to: "ഡൽഹിയിലേക്ക്" },
+    Jaipur: { plain: "ജയ്പൂർ", from: "ജയ്പൂരിൽ നിന്ന്", to: "ജയ്പൂരിലേക്ക്" },
+    Kolkata: { plain: "കൊൽക്കത്ത", from: "കൊൽക്കത്തയിൽ നിന്ന്", to: "കൊൽക്കത്തയിലേക്ക്" },
+    Bhubaneswar: { plain: "ഭുവനേശ്വർ", from: "ഭുവനേശ്വറിൽ നിന്ന്", to: "ഭുവനേശ്വറിലേക്ക്" },
+    Ahmedabad: { plain: "അഹമ്മദാബാദ്", from: "അഹമ്മദാബാദിൽ നിന്ന്", to: "അഹമ്മദാബാദിലേക്ക്" },
+    Kochi: { plain: "കൊച്ചി", from: "കൊച്ചിയിൽ നിന്ന്", to: "കൊച്ചിയിലേക്ക്" },
+    Lucknow: { plain: "ലഖ്‌നൗ", from: "ലഖ്‌നൗവിൽ നിന്ന്", to: "ലഖ്‌നൗവിലേക്ക്" },
+    Guwahati: { plain: "ഗുവാഹത്തി", from: "ഗുവാഹത്തിയിൽ നിന്ന്", to: "ഗുവാഹത്തിയിലേക്ക്" },
+    Siliguri: { plain: "സിലിഗുരി", from: "സിലിഗുരിയിൽ നിന്ന്", to: "സിലിഗുരിയിലേക്ക്" },
+    Nagpur: { plain: "നാഗ്പൂർ", from: "നാഗ്പൂരിൽ നിന്ന്", to: "നാഗ്പൂരിലേക്ക്" },
+    Bhopal: { plain: "ഭോപ്പാൽ", from: "ഭോപ്പാലിൽ നിന്ന്", to: "ഭോപ്പാലിലേക്ക്" },
+    Coimbatore: { plain: "കോയമ്പത്തൂർ", from: "കോയമ്പത്തൂരിൽ നിന്ന്", to: "കോയമ്പത്തൂരിലേക്ക്" },
+    Madurai: { plain: "മധുര", from: "മധുരയിൽ നിന്ന്", to: "മധുരയിലേക്ക്" },
+    Visakhapatnam: { plain: "വിശാഖപട്ടണം", from: "വിശാഖപട്ടണത്തിൽ നിന്ന്", to: "വിശാഖപട്ടണത്തിലേക്ക്" },
+    Surat: { plain: "സൂറത്ത്", from: "സൂറത്തിൽ നിന്ന്", to: "സൂറത്തിലേക്ക്" },
+    Vadodara: { plain: "വഡോദര", from: "വഡോദരയിൽ നിന്ന്", to: "വഡോദരയിലേക്ക്" },
+    Patna: { plain: "പട്‌ന", from: "പട്‌നയിൽ നിന്ന്", to: "പട്‌നയിലേക്ക്" },
+    Ranchi: { plain: "റാഞ്ചി", from: "റാഞ്ചിയിൽ നിന്ന്", to: "റാഞ്ചിയിലേക്ക്" },
+    Tirupati: { plain: "തിരുപ്പതി", from: "തിരുപ്പതിയിൽ നിന്ന്", to: "തിരുപ്പതിയിലേക്ക്" },
+    Chandigarh: { plain: "ചണ്ഡീഗഡ്", from: "ചണ്ഡീഗഡിൽ നിന്ന്", to: "ചണ്ഡീഗഡിലേക്ക്" },
+    Nashik: { plain: "നാസിക്", from: "നാസിക്കിൽ നിന്ന്", to: "നാസിക്കിലേക്ക്" },
+    Mysuru: { plain: "മൈസൂർ", from: "മൈസൂരിൽ നിന്ന്", to: "മൈസൂരിലേക്ക്" },
+    Raipur: { plain: "റായ്പൂർ", from: "റായ്പൂരിൽ നിന്ന്", to: "റായ്പൂരിലേക്ക്" },
+    Mangaluru: { plain: "മംഗളൂരു", from: "മംഗളൂരുവിൽ നിന്ന്", to: "മംഗളൂരുവിലേക്ക്" },
+    Amritsar: { plain: "അമൃത്‌സർ", from: "അമൃത്‌സറിൽ നിന്ന്", to: "അമൃത്‌സറിലേക്ക്" },
+    Ludhiana: { plain: "ലുധിയാന", from: "ലുധിയാനയിൽ നിന്ന്", to: "ലുധിയാനയിലേക്ക്" },
+    Kanpur: { plain: "കാൺപൂർ", from: "കാൺപൂരിൽ നിന്ന്", to: "കാൺപൂരിലേക്ക്" },
+    Varanasi: { plain: "വാരണാസി", from: "വാരണാസിയിൽ നിന്ന്", to: "വാരണാസിയിലേക്ക്" },
+    Salem: { plain: "സേലം", from: "സേലത്തിൽ നിന്ന്", to: "സേലത്തിലേക്ക്" },
+    Jodhpur: { plain: "ജോധ്പൂർ", from: "ജോധ്പൂരിൽ നിന്ന്", to: "ജോധ്പൂരിലേക്ക്" },
+    Guntur: { plain: "ഗുണ്ടൂർ", from: "ഗുണ്ടൂരിൽ നിന്ന്", to: "ഗുണ്ടൂരിലേക്ക്" },
+    Indore: { plain: "ഇൻഡോർ", from: "ഇൻഡോറിൽ നിന്ന്", to: "ഇൻഡോറിലേക്ക്" },
+    Cuttack: { plain: "കട്ടക്ക്", from: "കട്ടക്കിൽ നിന്ന്", to: "കട്ടക്കിലേക്ക്" },
+    Anantapur: { plain: "അനന്തപൂർ", from: "അനന്തപൂരിൽ നിന്ന്", to: "അനന്തപൂരിലേക്ക്" },
+  },
+  mr: {
+    Chittoor: { plain: "चित्तूर", from: "चित्तूरहून", to: "चित्तूरला" },
+    Bengaluru: { plain: "बेंगळुरू", from: "बेंगळुरूहून", to: "बेंगळुरूला" },
+    Chennai: { plain: "चेन्नई", from: "चेन्नईहून", to: "चेन्नईला" },
+    Hyderabad: { plain: "हैदराबाद", from: "हैदराबादहून", to: "हैदराबादला" },
+    Vijayawada: { plain: "विजयवाडा", from: "विजयवाडाहून", to: "विजयवाडाला" },
+    Mumbai: { plain: "मुंबई", from: "मुंबईहून", to: "मुंबईला" },
+    Pune: { plain: "पुणे", from: "पुण्याहून", to: "पुण्याला" },
+    Delhi: { plain: "दिल्ली", from: "दिल्लीहून", to: "दिल्लीला" },
+    Jaipur: { plain: "जयपूर", from: "जयपूरहून", to: "जयपूरला" },
+    Kolkata: { plain: "कोलकाता", from: "कोलकाताहून", to: "कोलकाताला" },
+    Bhubaneswar: { plain: "भुवनेश्वर", from: "भुवनेश्वरहून", to: "भुवनेश्वरला" },
+    Ahmedabad: { plain: "अहमदाबाद", from: "अहमदाबादहून", to: "अहमदाबादला" },
+    Kochi: { plain: "कोची", from: "कोचीहून", to: "कोचीला" },
+    Lucknow: { plain: "लखनऊ", from: "लखनऊहून", to: "लखनऊला" },
+    Guwahati: { plain: "गुवाहाटी", from: "गुवाहाटीहून", to: "गुवाहाटीला" },
+    Siliguri: { plain: "सिलीगुडी", from: "सिलीगुडीहून", to: "सिलीगुडीला" },
+    Nagpur: { plain: "नागपूर", from: "नागपूरहून", to: "नागपूरला" },
+    Bhopal: { plain: "भोपाळ", from: "भोपाळहून", to: "भोपाळला" },
+    Coimbatore: { plain: "कोयंबतूर", from: "कोयंबतूरहून", to: "कोयंबतूरला" },
+    Madurai: { plain: "मदुराई", from: "मदुराईहून", to: "मदुराईला" },
+    Visakhapatnam: { plain: "विशाखापट्टणम", from: "विशाखापट्टणमवरून", to: "विशाखापट्टणमला" },
+    Surat: { plain: "सूरत", from: "सूरतहून", to: "सूरतला" },
+    Vadodara: { plain: "वडोदरा", from: "वडोदराहून", to: "वडोदराला" },
+    Patna: { plain: "पटना", from: "पटनाहून", to: "पटनाला" },
+    Ranchi: { plain: "रांची", from: "रांचीहून", to: "रांचीला" },
+    Tirupati: { plain: "तिरुपती", from: "तिरुपतीहून", to: "तिरुपतीला" },
+    Chandigarh: { plain: "चंडीगड", from: "चंडीगडहून", to: "चंडीगडला" },
+    Nashik: { plain: "नाशिक", from: "नाशिकहून", to: "नाशिकला" },
+    Mysuru: { plain: "म्हैसूर", from: "म्हैसूरहून", to: "म्हैसूरला" },
+    Raipur: { plain: "रायपूर", from: "रायपूरहून", to: "रायपूरला" },
+    Mangaluru: { plain: "मंगळुरू", from: "मंगळुरूहून", to: "मंगळुरूला" },
+    Amritsar: { plain: "अमृतसर", from: "अमृतसरहून", to: "अमृतसरला" },
+    Ludhiana: { plain: "लुधियाना", from: "लुधियानाहून", to: "लुधियानाला" },
+    Kanpur: { plain: "कानपूर", from: "कानपूरहून", to: "कानपूरला" },
+    Varanasi: { plain: "वाराणसी", from: "वाराणसीहून", to: "वाराणसीला" },
+    Salem: { plain: "सेलम", from: "सेलमहून", to: "सेलमला" },
+    Jodhpur: { plain: "जोधपूर", from: "जोधपूरहून", to: "जोधपूरला" },
+    Guntur: { plain: "गुंटूर", from: "गुंटूरहून", to: "गुंटूरला" },
+    Indore: { plain: "इंदौर", from: "इंदौरहून", to: "इंदौरला" },
+    Cuttack: { plain: "कटक", from: "कटकहून", to: "कटकला" },
+    Anantapur: { plain: "अनंतपूर", from: "अनंतपूरहून", to: "अनंतपूरला" },
+  },
+};
+
+function cityForm(lang: SupportedLanguage, city: string, role: "from" | "to" | "plain"): string {
+  if (lang === "en") return city;
+  return CITY_LOC[lang]?.[city]?.[role] ?? city;
+}
+
+const TEMPLATES: Record<SupportedLanguage, Array<(f: string, t: string, fp: string, tp: string, w: number, fn: string, tn: string) => string>> = {
+  en: [
+    (f, t) => `Is there a truck from ${f} to ${t}?`,
+    (f, t, _fp, _tp, w) => `I need to send ${w} kg from ${f} to ${t}. Can I get a vehicle?`,
+    (f, t) => `Are any vehicles travelling towards ${t} from ${f}?`,
+    (f, t) => `Can you find transport from ${f} to ${t}?`,
+    (f, t, _fp, _tp, w) => `Any available load capacity for ${w} kg from ${f} to ${t}?`,
+  ],
+  te: [
+    (_f, _t, fp, tp) => `${fp} ${tp} వాహనం ఉందా?`,
+    (_f, _t, fp, tp, w) => `${fp} ${tp} ${w} కిలోల సరుకు పంపాలి. వాహనం దొరుకుతుందా?`,
+    (f, t) => `${f} నుంచి ${t}కి truck available ఉందా?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ట్రాన్స్పోర్ట్ ఉందా?`,
+    (f, t, _fp, _tp, w) => `${f} to ${t} ${w} kg పంపడానికి vehicle ఉందా?`,
+  ],
+  hi: [
+    (_f, _t, fp, tp) => `क्या ${fp} ${tp} जाने के लिए कोई वाहन उपलब्ध है?`,
+    (_f, _t, fp, tp, w) => `${w} किलो सामान ${fp} ${tp} भेजना है, कोई गाड़ी मिलेगी?`,
+    (f, t) => `${f} से ${t} के लिए truck available है क्या?`,
+    (_f, _t, fp, tp) => `मुझे ${fp} ${tp} सामान भेजना है, क्या गाड़ी उपलब्ध है?`,
+    (_f, _t, fp, tp) => `क्या ${fp} ${tp} कोई पिकअप या ट्रक है?`,
+  ],
+  ta: [
+    (_f, _t, fp, tp) => `${fp} ${tp} வாகனம் கிடைக்குமா?`,
+    (_f, _t, fp, tp, w) => `${w} கிலோ சரக்கை ${fp} ${tp} அனுப்ப வேண்டும். வாகனம் இருக்கிறதா?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} லாரி இருக்கிறதா?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} சரக்கு அனுப்ப வாகனம் கிடைக்குமா?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} pickup கிடைக்குமா?`,
+  ],
+  kn: [
+    (_f, _t, fp, tp) => `${fp} ${tp} ವಾಹನ ಇದೆಯಾ?`,
+    (_f, _t, fp, tp, w) => `${w} ಕೆಜಿ ಸರಕು ${fp} ${tp} ಕಳುಹಿಸಬೇಕು. ವಾಹನ ಇದೆಯಾ?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ಟ್ರಕ್ ಸಿಗುತ್ತದೆಯಾ?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ವಾಹನ ಲಭ್ಯವಿದೆಯಾ?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ಪಿಕಪ್ ಸಿಗುತ್ತದೆಯಾ?`,
+  ],
+  ml: [
+    (_f, _t, fp, tp) => `${fp} ${tp} വാഹനം ഉണ്ടോ?`,
+    (_f, _t, fp, tp, w) => `${w} കിലോ ചരക്ക് ${fp} ${tp} അയക്കണം. വാഹനം ഉണ്ടോ?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ട്രക്ക് ലഭ്യമാണോ?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ചരക്ക് അയക്കാൻ വാഹനം ലഭിക്കുമോ?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} പിക്കപ്പ് ഉണ്ടോ?`,
+  ],
+  mr: [
+    (_f, _t, fp, tp) => `${fp} ${tp} वाहन उपलब्ध आहे का?`,
+    (_f, _t, fp, tp, w) => `${w} किलो माल ${fp} ${tp} पाठवायचा आहे. वाहन मिळेल का?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} ट्रक मिळेल का?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} माल पाठवण्यासाठी वाहन आहे का?`,
+    (_f, _t, fp, tp) => `${fp} ${tp} पिकअप मिळेल का?`,
+  ],
+};
+
+export function buildMultilingualRouteCorpus(): RouteTestCase[] {
+  const cases: RouteTestCase[] = [];
+  const langs: SupportedLanguage[] = ["en", "te", "hi", "ta", "kn", "ml", "mr"];
+
+  for (const lang of langs) {
+    const langTemplates = TEMPLATES[lang];
+    let idx = 1;
+
+    // 1. All 30 real demo routes × 3 varied templates = 90 available cases per language
+    for (const listing of DEMO_LISTINGS) {
+      const safeWeight = Math.min(250, Math.max(50, Math.floor(listing.capacityKg * 0.4)));
+      for (let t = 0; t < 3; t++) {
+        const tmpl = langTemplates[(idx + t) % langTemplates.length]!;
+        const q = tmpl(
+          listing.from,
+          listing.to,
+          cityForm(lang, listing.from, "from"),
+          cityForm(lang, listing.to, "to"),
+          safeWeight,
+          cityForm(lang, listing.from, "plain"),
+          cityForm(lang, listing.to, "plain"),
+        );
+        const hasWeightInQuestion = q.includes(String(safeWeight));
+        cases.push({
+          id: `${lang.toUpperCase()}-AVAIL-${String(idx).padStart(3, "0")}`,
+          language: lang,
+          question: q,
+          expectedOrigin: listing.from,
+          expectedDestination: listing.to,
+          expectedWeightKg: hasWeightInQuestion ? safeWeight : undefined,
+          expectedAvailable: true,
+          expectedVehicleId: listing.id,
+        });
+        idx++;
+      }
+    }
+
+    // 2. 7 unavailable / reverse routes × 2 templates = 14 unavailable cases per language (Total = 104 per language, 728 total)
+    for (const unavail of UNAVAILABLE_ROUTES) {
+      for (let t = 0; t < 2; t++) {
+        const tmpl = langTemplates[(idx + t) % langTemplates.length]!;
+        const w = 300;
+        const q = tmpl(
+          unavail.from,
+          unavail.to,
+          cityForm(lang, unavail.from, "from"),
+          cityForm(lang, unavail.to, "to"),
+          w,
+          cityForm(lang, unavail.from, "plain"),
+          cityForm(lang, unavail.to, "plain"),
+        );
+        const hasWeightInQuestion = q.includes(String(w));
+        cases.push({
+          id: `${lang.toUpperCase()}-UNAVAIL-${String(idx).padStart(3, "0")}`,
+          language: lang,
+          question: q,
+          expectedOrigin: unavail.from,
+          expectedDestination: unavail.to,
+          expectedWeightKg: hasWeightInQuestion ? w : undefined,
+          expectedAvailable: false,
+        });
+        idx++;
+      }
+    }
+  }
+
+  return cases;
+}

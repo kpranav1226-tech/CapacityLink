@@ -3,10 +3,12 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
   ArrowRight,
+  Bookmark,
   Box,
   CalendarDays,
   CheckCircle2,
   Clock3,
+  Flag,
   Info,
   MapPin,
   Package,
@@ -20,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { CARGO_CATEGORIES, INDIAN_CITIES, type BookingRecord, type CargoCategory, type Listing, type VehicleCategory } from "@/lib/listings";
-import { matchCapacity, type MatchResult } from "@/lib/matching";
+import { maskPhoneNumber } from "@/lib/marketplace-types";
+import { matchCapacity, sortMatches, type MatchResult, type MatchSortOption } from "@/lib/matching";
 import { useDemoStore } from "@/lib/demo-store";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -34,7 +37,13 @@ export function CapacityExplorer({
   defaultDate?: string;
 }) {
   const { t, formatCurrency, formatNumber } = useI18n();
-  const { vehicles, createBooking } = useDemoStore();
+  const {
+    vehicles,
+    savedMatchIds,
+    requestBookingServer,
+    toggleSavedMatchServer,
+    createSupportCaseServer,
+  } = useDemoStore();
 
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
@@ -45,21 +54,32 @@ export function CapacityExplorer({
   const [specialRequirements, setSpecialRequirements] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<VehicleCategory | "All">("All");
   const [compatFilter, setCompatFilter] = useState<string>("All");
-  const [sortBy, setSortBy] = useState<"score" | "price" | "capacity">("score");
-  const [showAllRoutes, setShowAllRoutes] = useState(true);
+  const [sortBy, setSortBy] = useState<MatchSortOption>("score");
+  const [showAllRoutes, setShowAllRoutes] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [reportTarget, setReportTarget] = useState<Listing | null>(null);
+  const [reportReason, setReportReason] = useState("");
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   const [detailTarget, setDetailTarget] = useState<Listing | null>(null);
   const [bookingTarget, setBookingTarget] = useState<MatchResult | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
 
-  const parsedWeight = Math.max(1, Number(weightKg) || 1);
-  const parsedVolume = Math.max(0.1, Number(volumeM3) || 0.1);
+  const parsedWeight = Math.max(0, Number(weightKg) || 0);
+  const parsedVolume = Math.max(0, Number(volumeM3) || 0);
+  const isFormIncomplete = !from.trim() || !to.trim() || !date || parsedWeight <= 0 || parsedVolume <= 0;
 
   const matches = useMemo(() => {
+    if (!hasSearched && !showAllRoutes) return [];
     let base: MatchResult[];
     if (showAllRoutes) {
       base = vehicles
-        .filter((v) => v.capacityKg >= parsedWeight && v.volumeM3 >= parsedVolume)
+        .filter((v) => !v.tripStatus || v.tripStatus === "Active")
+        .filter((v) => v.capacityKg >= Math.max(1, parsedWeight) && v.volumeM3 >= Math.max(0.1, parsedVolume))
         .filter((v) => categoryFilter === "All" || v.vehicleCategory === categoryFilter)
         .filter((v) => compatFilter === "All" || v.cargoCompatibility.some((c) => c.toLowerCase().includes(compatFilter.toLowerCase())))
         .map<MatchResult>((listing) => ({
@@ -67,8 +87,11 @@ export function CapacityExplorer({
           score: listing.reliabilityScore,
           estimatedCostInr: listing.illustrativePriceInr,
           routeMatchType: "Exact Route",
+          detourKmEstimate: 0,
+          matchedSegmentIds: listing.segments?.map((s) => s.segmentId) ?? [],
+          scoreBreakdown: { route: 35, schedule: 20, price: 20, capacity: 10, reliability: 10, freshness: 5 },
           reasons: [
-            `Demo route: ${listing.from}, ${listing.fromState} → ${listing.to}, ${listing.toState}`,
+            `Demo route: ${(listing.routeStops ?? [listing.from, listing.to]).join(" → ")}`,
             `Available: ${listing.capacityKg} kg (${listing.availablePct}% of ${listing.totalCapacityKg} kg)`,
             `Compatible: ${listing.cargoCompatibility.join(", ")}`,
           ],
@@ -80,8 +103,8 @@ export function CapacityExplorer({
           to,
           date,
           cargoCategory,
-          weightKg: parsedWeight,
-          volumeM3: parsedVolume,
+          weightKg: Math.max(1, parsedWeight),
+          volumeM3: Math.max(0.1, parsedVolume),
           specialRequirements,
           ...(categoryFilter !== "All" ? { vehicleCategory: categoryFilter } : {}),
         },
@@ -89,14 +112,26 @@ export function CapacityExplorer({
       ).filter((m) => compatFilter === "All" || m.listing.cargoCompatibility.some((c) => c.toLowerCase().includes(compatFilter.toLowerCase())));
     }
 
-    if (sortBy === "price") {
-      return [...base].sort((a, b) => a.listing.illustrativePriceInr - b.listing.illustrativePriceInr);
+    return sortMatches(base, sortBy);
+  }, [hasSearched, vehicles, from, to, date, cargoCategory, parsedWeight, parsedVolume, specialRequirements, categoryFilter, compatFilter, sortBy, showAllRoutes]);
+
+  const runSearch = (browseAll = false) => {
+    setSearchError(null);
+    if (!browseAll && isFormIncomplete) {
+      setSearchError("Please enter pickup city, destination city, date, positive weight, and volume.");
+      setHasSearched(false);
+      return;
     }
-    if (sortBy === "capacity") {
-      return [...base].sort((a, b) => b.listing.capacityKg - a.listing.capacityKg);
+    if (!browseAll && from.trim().toLowerCase() === to.trim().toLowerCase()) {
+      setSearchError("Pickup and destination must be different cities.");
+      setHasSearched(false);
+      return;
     }
-    return base;
-  }, [vehicles, from, to, date, cargoCategory, parsedWeight, parsedVolume, specialRequirements, categoryFilter, compatFilter, sortBy, showAllRoutes]);
+    setIsSearching(true);
+    setShowAllRoutes(browseAll);
+    setHasSearched(true);
+    window.setTimeout(() => setIsSearching(false), 120);
+  };
 
   const swap = () => {
     setFrom(to);
@@ -104,15 +139,40 @@ export function CapacityExplorer({
     setShowAllRoutes(false);
   };
 
-  const handleConfirmBooking = (listing: Listing) => {
-    const created = createBooking({
+  const handleConfirmBooking = async (listing: Listing) => {
+    setBookingError(null);
+    setSubmittingBooking(true);
+    const res = await requestBookingServer({
       listing,
+      from: from.trim() || listing.from,
+      to: to.trim() || listing.to,
       cargoCategory,
-      weightKg: parsedWeight,
-      volumeM3: parsedVolume,
+      weightKg: Math.max(1, parsedWeight),
+      volumeM3: Math.max(0.1, parsedVolume),
+      idempotencyKey: `${listing.id}-${from.trim()}-${to.trim()}-${parsedWeight}-${Date.now()}`,
     });
+    setSubmittingBooking(false);
+    if (!res.ok || !res.booking) {
+      setBookingError(res.error ?? "Unable to submit booking request.");
+      return;
+    }
     setBookingTarget(null);
-    setConfirmedBooking(created);
+    setConfirmedBooking(res.booking);
+  };
+
+  const handleReportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTarget || !reportReason.trim()) return;
+    const res = await createSupportCaseServer({
+      targetId: reportTarget.id,
+      issueCategory: "suspicious_listing",
+      description: reportReason.trim(),
+    });
+    if (res.ok) {
+      setReportNotice(`Report submitted for ${reportTarget.id}. Admin review queue updated.`);
+      setReportTarget(null);
+      setReportReason("");
+    }
   };
 
   return (
@@ -133,7 +193,7 @@ export function CapacityExplorer({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            setShowAllRoutes(false);
+            runSearch(false);
           }}
           className="mt-5 space-y-4"
         >
@@ -297,11 +357,14 @@ export function CapacityExplorer({
               <span className="mb-1.5 block text-[11px] font-bold uppercase text-muted-foreground">{t.findCapacity.sortResults}</span>
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as "score" | "price" | "capacity")}
+                onChange={(e) => setSortBy(e.target.value as MatchSortOption)}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               >
                 <option value="score">{t.findCapacity.bestMatch}</option>
                 <option value="price">{t.findCapacity.lowestPrice}</option>
+                <option value="earliest">Earliest Pickup</option>
+                <option value="detour">Shortest Detour</option>
+                <option value="reliability">Highest Transporter Reliability</option>
                 <option value="capacity">{t.findCapacity.highestCapacity}</option>
               </select>
             </label>
@@ -325,6 +388,7 @@ export function CapacityExplorer({
                     setFrom(cFrom);
                     setTo(cTo);
                     setShowAllRoutes(false);
+                    setHasSearched(true);
                   }}
                   className="rounded-full border border-border bg-panel px-2.5 py-1 font-semibold text-navy hover:border-primary hover:text-primary"
                 >
@@ -336,7 +400,7 @@ export function CapacityExplorer({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setShowAllRoutes((prev) => !prev)}
+                onClick={() => runSearch(!showAllRoutes)}
               >
                 {showAllRoutes ? t.findCapacity.filterByRoute : t.findCapacity.browseAll}
               </Button>
@@ -348,6 +412,18 @@ export function CapacityExplorer({
         </form>
       </div>
 
+      {searchError && (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+          {searchError}
+        </div>
+      )}
+
+      {reportNotice && (
+        <div role="status" className="rounded-lg border border-border bg-sky-soft px-4 py-3 text-sm text-navy">
+          {reportNotice}
+        </div>
+      )}
+
       {confirmedBooking && (
         <div
           role="status"
@@ -357,30 +433,57 @@ export function CapacityExplorer({
             <CheckCircle2 className="mt-0.5 shrink-0 text-success" size={22} />
             <div>
               <p className="font-display text-base font-bold text-navy">
-                Demo Booking Confirmed · Reference {confirmedBooking.reference}
+                Booking Request Submitted · Reference {confirmedBooking.reference}
               </p>
               <p className="mt-1 text-sm text-foreground/80">
-                Reserved {confirmedBooking.weightKg} kg on {confirmedBooking.transporter} ({confirmedBooking.from} →{" "}
-                {confirmedBooking.to}). Demo Pickup OTP:{" "}
-                <strong className="font-mono">{confirmedBooking.pickupOtp}</strong>
+                Requested {confirmedBooking.weightKg} kg on {confirmedBooking.transporter} ({confirmedBooking.from} →{" "}
+                {confirmedBooking.to}). Status: <strong>{confirmedBooking.bookingState ?? confirmedBooking.status}</strong>.
+                Capacity is reserved once the transporter accepts; OTP verification happens on the Dashboard.
               </p>
             </div>
           </div>
           <Button asChild className="shrink-0">
             <Link to="/dashboard">
-              View in Dashboard & Track <ArrowRight size={15} />
+              Open Dashboard &amp; Track <ArrowRight size={15} />
             </Link>
           </Button>
         </div>
       )}
 
       <div>
+        {!hasSearched && !showAllRoutes ? (
+          <div className="rounded-lg border border-border bg-panel p-8 text-center">
+            <Search className="mx-auto text-primary" size={32} />
+            <p className="mt-3 font-display text-base font-bold text-navy">
+              Enter your shipment route, date, and cargo weight to find eligible vehicles
+            </p>
+            <p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">
+              CapacityLink excludes incompatible vehicles first, checks route-segment availability, and explains every
+              match score. Nothing is marked compatible until you search.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <Button onClick={() => runSearch(false)}>
+                <Search size={15} /> Search {from} → {to}
+              </Button>
+              <Button variant="outline" onClick={() => runSearch(true)}>
+                Browse All Demo Vehicles
+              </Button>
+            </div>
+          </div>
+        ) : isSearching ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-32 animate-pulse rounded-lg border border-border bg-muted/40" />
+            ))}
+          </div>
+        ) : (
+          <>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-lg font-bold text-navy">
             {formatNumber(matches.length)} {t.findCapacity.matchesFound}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Sorted by deterministic match score (route, capacity fit, schedule, reliability).
+            Constraint-first route-segment matching · Experimental weights (35% route, 20% schedule, 20% price, 10% capacity, 10% trust, 5% freshness).
           </p>
         </div>
 
@@ -388,18 +491,18 @@ export function CapacityExplorer({
           <div className="rounded-lg border border-border bg-panel p-8 text-center">
             <Truck className="mx-auto text-muted-foreground" size={32} />
             <p className="mt-3 font-display text-base font-bold text-navy">
-              No vehicles match {from} → {to} for {parsedWeight} kg / {parsedVolume} m³
+              No eligible vehicles currently match {from} → {to} for {parsedWeight} kg / {parsedVolume} m³
             </p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-              Vehicles that cannot carry your weight, volume, or cargo category are excluded. Try adjusting the date,
-              lowering weight, or browsing all available corridors.
+              Vehicles that fail route-segment, schedule (±5 days), cargo restriction, or capacity checks are excluded.
+              Try adjusting the pickup date, relaxing cargo filters, or posting your shipment.
             </p>
-            <div className="mt-4 flex justify-center gap-3">
-              <Button variant="outline" onClick={() => setShowAllRoutes(true)}>
-                Show All Compatible Vehicles
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <Button variant="outline" onClick={() => runSearch(true)}>
+                Show All Compatible Demo Vehicles
               </Button>
               <Button asChild>
-                <Link to="/list-capacity">List a Vehicle Trip</Link>
+                <Link to="/ship-a-parcel">Post Shipment Request</Link>
               </Button>
             </div>
           </div>
@@ -425,6 +528,10 @@ export function CapacityExplorer({
                           {listing.vehicleCategory}
                         </span>
                         <span className="text-xs font-semibold text-muted-foreground">{listing.id}</span>
+                        <span className="rounded bg-muted px-2 py-0.5 text-[10px] font-semibold text-navy">
+                          {match.routeMatchType}
+                          {match.detourKmEstimate > 0 ? ` (~${match.detourKmEstimate} km detour)` : ""}
+                        </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 font-display text-lg font-extrabold text-navy">
@@ -436,12 +543,44 @@ export function CapacityExplorer({
                         </span>
                       </div>
 
+                      {listing.intermediateStops && listing.intermediateStops.length > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Route stops: {(listing.routeStops ?? [listing.from, listing.to]).join(" → ")}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        {listing.verificationTier?.phoneVerified && (
+                          <span className="inline-flex items-center gap-1 rounded border border-border bg-panel px-2 py-0.5 text-navy">
+                            <ShieldCheck size={11} className="text-success" /> Phone Verified (Demo)
+                          </span>
+                        )}
+                        {listing.verificationTier?.identityVerified && (
+                          <span className="inline-flex items-center gap-1 rounded border border-border bg-panel px-2 py-0.5 text-navy">
+                            <ShieldCheck size={11} className="text-primary" /> Identity Verified
+                          </span>
+                        )}
+                        {listing.verificationTier?.vehicleVerified && (
+                          <span className="inline-flex items-center gap-1 rounded border border-border bg-panel px-2 py-0.5 text-navy">
+                            <ShieldCheck size={11} className="text-primary" /> Vehicle Verified
+                          </span>
+                        )}
+                        {listing.verificationTier?.transporterVerified && (
+                          <span className="inline-flex items-center gap-1 rounded border border-success/40 bg-success-soft px-2 py-0.5 font-semibold text-navy">
+                            Transporter Verified · {listing.verificationTier.completedJobsCount} jobs
+                          </span>
+                        )}
+                      </div>
+
                       <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1">
                           <Weight size={13} /> {listing.capacityKg} kg free ({listing.availablePct}% of {listing.totalCapacityKg} kg)
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <Clock3 size={13} /> {listing.estimatedDuration}
+                          <Box size={13} /> {listing.volumeM3} m³ free
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock3 size={13} /> {listing.date} {listing.when} · {listing.estimatedDuration}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Package size={13} /> {listing.cargoCompatibility.join(", ")}
@@ -459,7 +598,7 @@ export function CapacityExplorer({
 
                       {listing.restrictions.length > 0 && (
                         <p className="text-[11px] text-muted-foreground">
-                          Cargo restrictions: {listing.restrictions.join(" · ")}
+                          Cargo restrictions: {listing.restrictions.join(" · ")} · Contact: {maskPhoneNumber(listing.contactPhone)}
                         </p>
                       )}
                     </div>
@@ -467,20 +606,36 @@ export function CapacityExplorer({
                     <div className="flex shrink-0 flex-row items-center justify-between gap-4 border-t border-border pt-4 lg:flex-col lg:items-end lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                       <div className="text-left lg:text-right">
                         <p className="text-[11px] font-semibold uppercase text-muted-foreground">
-                          {t.findCapacity.estTitle}
+                          {t.findCapacity.estTitle} ({listing.priceBasis ?? "Estimate"})
                         </p>
                         <p className="font-display text-2xl font-extrabold text-navy">
-                          {formatCurrency(listing.illustrativePriceInr)}
+                          {formatCurrency(match.estimatedCostInr)}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {listing.status} · Demo
+                          {listing.status} · Freshness: {listing.lastConfirmedAt ? listing.lastConfirmedAt.slice(0, 10) : listing.date}
                         </p>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={savedMatchIds.includes(listing.id) ? "Remove saved match" : "Save match"}
+                          onClick={() => void toggleSavedMatchServer(listing.id)}
+                        >
+                          <Bookmark size={14} className={savedMatchIds.includes(listing.id) ? "fill-primary text-primary" : ""} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label="Report suspicious listing"
+                          onClick={() => setReportTarget(listing)}
+                        >
+                          <Flag size={14} />
+                        </Button>
                         <Button variant="outline" size="sm" onClick={() => setDetailTarget(listing)}>
                           {t.findCapacity.detailsBtn}
                         </Button>
-                        <Button size="sm" onClick={() => setBookingTarget(match)}>
+                        <Button size="sm" onClick={() => { setBookingError(null); setBookingTarget(match); }}>
                           {t.findCapacity.bookCapacity} <ArrowRight size={15} />
                         </Button>
                       </div>
@@ -490,6 +645,8 @@ export function CapacityExplorer({
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
 
@@ -553,26 +710,54 @@ export function CapacityExplorer({
                     Shipment: <strong className="text-foreground">{parsedWeight} kg · {parsedVolume} m³ · {cargoCategory}</strong>
                   </p>
                   <p>
-                    Demo Contact: <strong className="text-foreground">{bookingTarget.listing.contactPhone}</strong>
+                    Contact: <strong className="text-foreground">{maskPhoneNumber(bookingTarget.listing.contactPhone)} (revealed after acceptance)</strong>
                   </p>
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
-                  <span className="text-xs text-muted-foreground">Illustrative Demo Total</span>
+                  <span className="text-xs text-muted-foreground">Estimated Booking Total ({bookingTarget.listing.priceBasis ?? "Demo Estimate"})</span>
                   <span className="font-display text-lg font-extrabold text-navy">
                     ₹{bookingTarget.estimatedCostInr.toLocaleString("en-IN")}
                   </span>
                 </div>
               </div>
+              {bookingError && (
+                <p role="alert" className="text-xs font-medium text-destructive">
+                  {bookingError}
+                </p>
+              )}
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setBookingTarget(null)}>
                   Cancel
                 </Button>
-                <Button onClick={() => handleConfirmBooking(bookingTarget.listing)}>
-                  Confirm Demo Booking
+                <Button disabled={submittingBooking} onClick={() => void handleConfirmBooking(bookingTarget.listing)}>
+                  {submittingBooking ? "Submitting..." : "Submit Booking Request"}
                 </Button>
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={reportTarget !== null} onOpenChange={(open) => { if (!open) setReportTarget(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg">Report Listing ({reportTarget?.id})</DialogTitle>
+            <DialogDescription>
+              Flag suspicious pricing, duplicate listings, or unverified claims for administrator review.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void handleReportSubmit(e)} className="space-y-3">
+            <Input
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Describe the issue..."
+              required
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setReportTarget(null)}>Cancel</Button>
+              <Button type="submit">Submit Report</Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

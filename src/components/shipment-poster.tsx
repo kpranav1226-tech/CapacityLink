@@ -10,27 +10,32 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export function ShipmentPoster() {
   const { t } = useI18n();
-  const { vehicles, addShipment, createBooking } = useDemoStore();
+  const { vehicles, addShipment, requestBookingServer } = useDemoStore();
 
   const [from, setFrom] = useState("Chittoor");
   const [to, setTo] = useState("Bengaluru");
   const [date, setDate] = useState("2026-11-30");
+  const [deliveryDeadline, setDeliveryDeadline] = useState("2026-12-01");
   const [cargoCategory, setCargoCategory] = useState<CargoCategory>("FMCG & Retail");
   const [weightKg, setWeightKg] = useState("180");
   const [volumeM3, setVolumeM3] = useState("0.7");
+  const [dimensions, setDimensions] = useState("120 x 80 x 70 cm");
+  const [fragility, setFragility] = useState<"Standard" | "Fragile" | "High-value">("Standard");
   const [budgetInr, setBudgetInr] = useState("2500");
   const [description, setDescription] = useState("8 cartons of packaged retail goods");
   const [handlingRequirements, setHandlingRequirements] = useState("Keep dry, standard loading");
+  const [contactName, setContactName] = useState("Shipper Contact (Demo)");
+  const [contactPhone, setContactPhone] = useState("+91 98490 00111");
 
+  const [reviewMode, setReviewMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [postedShipment, setPostedShipment] = useState<ShipmentRequest | null>(null);
   const [matches, setMatches] = useState<MatchResult[]>([]);
   const [booked, setBooked] = useState<BookingRecord | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const validateAndReview = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setBooked(null);
 
     const w = Number(weightKg);
     const v = Number(volumeM3);
@@ -44,17 +49,31 @@ export function ShipmentPoster() {
       setError("Weight, volume, and budget must be positive numbers.");
       return;
     }
+    setReviewMode(true);
+  };
+
+  const confirmAndSubmit = () => {
+    setError(null);
+    setBooked(null);
+    const w = Number(weightKg);
+    const v = Number(volumeM3);
+    const b = Number(budgetInr);
 
     const shipment = addShipment({
       from: from.trim(),
       to: to.trim(),
       date,
+      deliveryDeadline,
       cargoCategory,
       weightKg: w,
       volumeM3: v,
+      dimensions: dimensions.trim(),
+      fragility,
       description: description.trim(),
       budgetInr: b,
       handlingRequirements: handlingRequirements.trim(),
+      contactName: contactName.trim(),
+      contactPhone: contactPhone.trim(),
     });
 
     const found = matchCapacity(
@@ -70,6 +89,7 @@ export function ShipmentPoster() {
       vehicles,
     );
 
+    setReviewMode(false);
     setPostedShipment(shipment);
     setMatches(found);
   };
@@ -94,7 +114,7 @@ export function ShipmentPoster() {
           </span>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+        <form onSubmit={validateAndReview} className="mt-6 space-y-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block">
               <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Pickup City</span>
@@ -154,6 +174,33 @@ export function ShipmentPoster() {
             </label>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Delivery Deadline</span>
+              <Input type="date" value={deliveryDeadline} onChange={(e) => setDeliveryDeadline(e.target.value)} />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Dimensions</span>
+              <Input value={dimensions} onChange={(e) => setDimensions(e.target.value)} placeholder="e.g. 120x80x70 cm" />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Fragility</span>
+              <select
+                value={fragility}
+                onChange={(e) => setFragility(e.target.value as "Standard" | "Fragile" | "High-value")}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="Standard">Standard</option>
+                <option value="Fragile">Fragile</option>
+                <option value="High-value">High-value</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">Contact Phone</span>
+              <Input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} required />
+            </label>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">
@@ -175,14 +222,32 @@ export function ShipmentPoster() {
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <p className="text-xs text-muted-foreground">
-              Posting adds your shipment to the Dashboard and runs deterministic vehicle matching.
-            </p>
-            <Button type="submit" size="hero">
-              {t.shipParcel.postBtn} <ArrowRight size={16} />
-            </Button>
-          </div>
+          {reviewMode ? (
+            <div className="rounded-md border border-primary/40 bg-sky-soft p-4 space-y-3">
+              <p className="font-display text-sm font-bold text-navy">Review Shipment Before Submitting</p>
+              <p className="text-xs text-foreground/80">
+                Route: <strong>{from} → {to}</strong> · Pickup: <strong>{date}</strong> (Deadline: {deliveryDeadline}) ·
+                Cargo: <strong>{cargoCategory}</strong> ({weightKg} kg, {volumeM3} m³, {fragility}) · Budget: <strong>₹{budgetInr}</strong>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setReviewMode(false)}>
+                  Edit Details
+                </Button>
+                <Button type="button" size="sm" onClick={confirmAndSubmit}>
+                  Confirm &amp; Save Shipment <ArrowRight size={15} />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <p className="text-xs text-muted-foreground">
+                Saves shipment to the shared marketplace backend and runs constraint-first vehicle matching.
+              </p>
+              <Button type="submit" size="hero">
+                Review &amp; {t.shipParcel.postBtn} <ArrowRight size={16} />
+              </Button>
+            </div>
+          )}
         </form>
       </div>
 
@@ -208,10 +273,10 @@ export function ShipmentPoster() {
             <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success bg-success-soft p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-navy">
                 <CheckCircle2 className="text-success" size={18} />
-                Booked {booked.reference} with {booked.transporter}! Demo Pickup OTP: <strong className="font-mono">{booked.pickupOtp}</strong>
+                Booking request {booked.reference} sent to {booked.transporter} (Status: {booked.bookingState ?? booked.status}).
               </div>
               <Button asChild size="sm">
-                <Link to="/dashboard">Track & Verify</Link>
+                <Link to="/dashboard">Track &amp; Verify</Link>
               </Button>
             </div>
           )}
@@ -257,17 +322,22 @@ export function ShipmentPoster() {
                       </p>
                     </div>
                     <Button
-                      onClick={() => {
-                        const created = createBooking({
+                      onClick={async () => {
+                        const res = await requestBookingServer({
                           listing: m.listing,
+                          shipmentId: postedShipment.id,
+                          from: postedShipment.from,
+                          to: postedShipment.to,
                           cargoCategory: postedShipment.cargoCategory,
                           weightKg: postedShipment.weightKg,
                           volumeM3: postedShipment.volumeM3,
+                          idempotencyKey: `${postedShipment.id}-${m.listing.id}`,
                         });
-                        setBooked(created);
+                        if (res.ok && res.booking) setBooked(res.booking);
+                        else setError(res.error ?? "Booking request failed.");
                       }}
                     >
-                      Book Now
+                      Request Booking
                     </Button>
                   </div>
                 </div>

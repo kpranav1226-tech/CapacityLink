@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   initialBookings,
   initialShipments,
@@ -9,6 +9,15 @@ import {
   type ShipmentRequest,
   type ShipmentStatus,
 } from "./listings";
+import type {
+  AuditLogEntry,
+  BookingState,
+  MarketplaceAnalytics,
+  NotificationItem,
+  SupportCase,
+  TripStatus,
+  UserRole,
+} from "./marketplace-types";
 
 const STORAGE_KEY = "capacitylink-demo-state-v2";
 
@@ -106,6 +115,23 @@ type DemoContextValue = {
   shipments: ShipmentRequest[];
   bookings: BookingRecord[];
   profile: UserProfile;
+  activeRole: UserRole;
+  setActiveRole: (role: UserRole) => void;
+  supportCases: SupportCase[];
+  notifications: NotificationItem[];
+  auditLogs: AuditLogEntry[];
+  savedMatchIds: string[];
+  analytics: MarketplaceAnalytics | null;
+  serverSynced: boolean;
+  refreshMarketplace: () => Promise<void>;
+  requestBookingServer: (input: CreateBookingInput & { shipmentId?: string; from?: string; to?: string; idempotencyKey?: string }) => Promise<{ ok: boolean; booking?: BookingRecord; error?: string }>;
+  transitionBookingServer: (bookingId: string, targetState: BookingState, note?: string, location?: string) => Promise<{ ok: boolean; error?: string }>;
+  generateServerOtpAction: (bookingId: string, stage: "pickup" | "delivery") => Promise<{ ok: boolean; expiresAt?: string; demoOtpForTesting?: string; error?: string }>;
+  verifyServerOtpAction: (bookingId: string, stage: "pickup" | "delivery", code: string) => Promise<{ ok: boolean; error?: string }>;
+  updateTripStatusServer: (listingId: string, status: TripStatus) => Promise<{ ok: boolean; error?: string }>;
+  createSupportCaseServer: (input: { bookingId?: string; targetId?: string; issueCategory: SupportCase["issueCategory"]; description: string; evidence?: string }) => Promise<{ ok: boolean; error?: string }>;
+  adminModerateServer: (modAction: "verify_transporter" | "verify_vehicle" | "pause_listing" | "activate_listing" | "resolve_case", targetId: string, resolutionNote?: string) => Promise<{ ok: boolean; error?: string }>;
+  toggleSavedMatchServer: (listingId: string) => Promise<void>;
   addVehicleCapacity: (input: NewVehicleInput) => Listing;
   addShipment: (input: NewShipmentInput) => ShipmentRequest;
   createBooking: (input: CreateBookingInput) => BookingRecord;
@@ -140,7 +166,72 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [shipments, setShipments] = useState<ShipmentRequest[]>(initialShipments);
   const [bookings, setBookings] = useState<BookingRecord[]>(initialBookings);
   const [profile, setProfile] = useState<UserProfile>(EMPTY_PROFILE);
+  const [activeRole, setActiveRole] = useState<UserRole>("shipper");
+  const [supportCases, setSupportCases] = useState<SupportCase[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [savedMatchIds, setSavedMatchIds] = useState<string[]>([]);
+  const [analytics, setAnalytics] = useState<MarketplaceAnalytics | null>(null);
+  const [serverSynced, setServerSynced] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+
+type MarketplaceSnapshotPayload = {
+  ok?: boolean;
+  error?: string;
+  vehicles?: Listing[];
+  shipments?: ShipmentRequest[];
+  bookings?: BookingRecord[];
+  supportCases?: SupportCase[];
+  notifications?: NotificationItem[];
+  auditLogs?: AuditLogEntry[];
+  savedMatchIds?: string[];
+  analytics?: MarketplaceAnalytics;
+  snapshot?: MarketplaceSnapshotPayload;
+  booking?: BookingRecord;
+  expiresAt?: string;
+  demoOtpForTesting?: string;
+};
+
+  const applyServerSnapshot = useCallback((snap: MarketplaceSnapshotPayload) => {
+    if (Array.isArray(snap.vehicles)) setVehicles(deduplicateVehicles(snap.vehicles));
+    if (Array.isArray(snap.shipments)) setShipments(snap.shipments);
+    if (Array.isArray(snap.bookings)) setBookings(snap.bookings);
+    if (Array.isArray(snap.supportCases)) setSupportCases(snap.supportCases);
+    if (Array.isArray(snap.notifications)) setNotifications(snap.notifications);
+    if (Array.isArray(snap.auditLogs)) setAuditLogs(snap.auditLogs);
+    if (Array.isArray(snap.savedMatchIds)) setSavedMatchIds(snap.savedMatchIds);
+    if (snap.analytics && typeof snap.analytics === "object") setAnalytics(snap.analytics);
+    setServerSynced(true);
+  }, []);
+
+  const postMarketplaceAction = useCallback(
+    async (payload: Record<string, unknown>) => {
+      const res = await fetch("/api/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-capacitylink-role": activeRole },
+        body: JSON.stringify({ ...payload, role: activeRole }),
+      });
+      const data = (await res.json()) as MarketplaceSnapshotPayload;
+      if (data.snapshot && typeof data.snapshot === "object") {
+        applyServerSnapshot(data.snapshot);
+      }
+      return { res, data };
+    },
+    [activeRole, applyServerSnapshot],
+  );
+
+  const refreshMarketplace = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/marketplace?role=${encodeURIComponent(activeRole)}`, {
+        headers: { "x-capacitylink-role": activeRole },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as MarketplaceSnapshotPayload;
+      if (data.ok) applyServerSnapshot(data);
+    } catch {
+      // Offline / SSR fallback keeps local state
+    }
+  }, [activeRole, applyServerSnapshot]);
 
   useEffect(() => {
     try {
@@ -151,6 +242,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           shipments?: ShipmentRequest[];
           bookings?: BookingRecord[];
           profile?: UserProfile;
+          activeRole?: UserRole;
         };
         if (Array.isArray(parsed.vehicles) && parsed.vehicles.length > 0) {
           setVehicles(deduplicateVehicles(parsed.vehicles));
@@ -158,6 +250,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         if (Array.isArray(parsed.shipments)) setShipments(parsed.shipments);
         if (Array.isArray(parsed.bookings)) setBookings(parsed.bookings);
         if (parsed.profile && typeof parsed.profile === "object") setProfile({ ...EMPTY_PROFILE, ...parsed.profile });
+        if (parsed.activeRole) setActiveRole(parsed.activeRole);
       }
     } catch {
       // Ignore malformed local storage
@@ -167,13 +260,19 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (hydrated) {
+      void refreshMarketplace();
+    }
+  }, [hydrated, activeRole, refreshMarketplace]);
+
+  useEffect(() => {
     if (!hydrated) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ vehicles, shipments, bookings, profile }));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ vehicles, shipments, bookings, profile, activeRole }));
     } catch {
       // Ignore storage quota errors
     }
-  }, [vehicles, shipments, bookings, profile, hydrated]);
+  }, [vehicles, shipments, bookings, profile, activeRole, hydrated]);
 
   const value = useMemo<DemoContextValue>(
     () => ({
@@ -181,6 +280,115 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       shipments,
       bookings,
       profile,
+      activeRole,
+      setActiveRole,
+      supportCases,
+      notifications,
+      auditLogs,
+      savedMatchIds,
+      analytics,
+      serverSynced,
+      refreshMarketplace,
+      requestBookingServer: async (input) => {
+        try {
+          const { res, data } = await postMarketplaceAction({
+            action: "request_booking",
+            booking: {
+              listingId: input.listing.id,
+              shipmentId: input.shipmentId,
+              from: input.from ?? input.listing.from,
+              to: input.to ?? input.listing.to,
+              cargoCategory: input.cargoCategory,
+              weightKg: input.weightKg,
+              volumeM3: input.volumeM3,
+              idempotencyKey: input.idempotencyKey,
+            },
+          });
+          if (!res.ok || !data.ok) {
+            return { ok: false, error: String(data.error ?? "Booking request failed.") };
+          }
+          return { ok: true, booking: data.booking as BookingRecord };
+        } catch {
+          return { ok: false, error: "Network error submitting booking request." };
+        }
+      },
+      transitionBookingServer: async (bookingId, targetState, note, location) => {
+        try {
+          const { res, data } = await postMarketplaceAction({
+            action: "transition_booking",
+            bookingId,
+            targetState,
+            note,
+            location,
+          });
+          if (!res.ok || !data.ok) return { ok: false, error: String(data.error ?? "Transition failed.") };
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Network error updating booking." };
+        }
+      },
+      generateServerOtpAction: async (bookingId, stage) => {
+        try {
+          const { res, data } = await postMarketplaceAction({ action: "generate_otp", bookingId, stage });
+          if (!res.ok || !data.ok) return { ok: false, error: String(data.error ?? "OTP generation failed.") };
+          return {
+            ok: true,
+            expiresAt: String(data.expiresAt ?? ""),
+            demoOtpForTesting: String(data.demoOtpForTesting ?? ""),
+          };
+        } catch {
+          return { ok: false, error: "Network error generating OTP." };
+        }
+      },
+      verifyServerOtpAction: async (bookingId, stage, code) => {
+        try {
+          const { res, data } = await postMarketplaceAction({ action: "verify_otp", bookingId, stage, code });
+          if (!res.ok || !data.ok) return { ok: false, error: String(data.error ?? "OTP verification failed.") };
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Network error verifying OTP." };
+        }
+      },
+      updateTripStatusServer: async (listingId, status) => {
+        try {
+          const { res, data } = await postMarketplaceAction({ action: "update_trip_status", listingId, status });
+          if (!res.ok || !data.ok) return { ok: false, error: String(data.error ?? "Failed to update trip status.") };
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Network error updating trip status." };
+        }
+      },
+      createSupportCaseServer: async (input) => {
+        try {
+          const { res, data } = await postMarketplaceAction({ action: "create_support_case", supportCase: input });
+          if (!res.ok || !data.ok) return { ok: false, error: String(data.error ?? "Failed to submit case.") };
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Network error submitting support case." };
+        }
+      },
+      adminModerateServer: async (modAction, targetId, resolutionNote) => {
+        try {
+          const { res, data } = await postMarketplaceAction({
+            action: "admin_moderate",
+            modAction,
+            targetId,
+            resolutionNote,
+          });
+          if (!res.ok || !data.ok) return { ok: false, error: String(data.error ?? "Moderation failed.") };
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Network error performing moderation." };
+        }
+      },
+      toggleSavedMatchServer: async (listingId) => {
+        try {
+          const { data } = await postMarketplaceAction({ action: "toggle_saved_match", listingId });
+          if (Array.isArray(data.savedMatchIds)) setSavedMatchIds(data.savedMatchIds as string[]);
+        } catch {
+          setSavedMatchIds((prev) => (prev.includes(listingId) ? prev.filter((id) => id !== listingId) : [...prev, listingId]));
+        }
+      },
       addVehicleCapacity: (input) => {
         const created: Listing = {
           ...input,
@@ -431,7 +639,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [vehicles, shipments, bookings, profile],
+    [vehicles, shipments, bookings, profile, activeRole, supportCases, notifications, auditLogs, savedMatchIds, analytics, serverSynced, refreshMarketplace, postMarketplaceAction],
   );
 
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;

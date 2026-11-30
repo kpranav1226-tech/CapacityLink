@@ -79,11 +79,21 @@ export function DashboardView() {
     vehicles,
     shipments,
     bookings,
+    activeRole,
+    setActiveRole,
+    supportCases,
+    notifications,
+    auditLogs,
+    analytics,
+    serverSynced,
     createBooking,
     cancelBooking,
-    generateOtp,
-    verifyOtp,
     advanceStatus,
+    transitionBookingServer,
+    generateServerOtpAction,
+    verifyServerOtpAction,
+    createSupportCaseServer,
+    adminModerateServer,
     resetDemoData,
   } = useDemoStore();
 
@@ -91,6 +101,7 @@ export function DashboardView() {
   const [pickupCodeInput, setPickupCodeInput] = useState("");
   const [deliveryCodeInput, setDeliveryCodeInput] = useState("");
   const [otpFeedback, setOtpFeedback] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
   const [outboundFrom, setOutboundFrom] = useState("Chittoor");
   const [outboundTo, setOutboundTo] = useState("Bengaluru");
@@ -163,6 +174,41 @@ export function DashboardView() {
           </Button>
         </div>
       </div>
+
+      {/* Role Switcher & Live Sync Status */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-soft">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold uppercase text-muted-foreground">Active Role View:</span>
+          {(["shipper", "transporter", "business", "admin"] as const).map((r) => (
+            <Button
+              key={r}
+              type="button"
+              size="sm"
+              variant={activeRole === r ? "default" : "outline"}
+              onClick={() => setActiveRole(r)}
+              className="h-8 capitalize"
+            >
+              {r}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <span>{serverSynced ? "Synced with /api/marketplace" : "Local fallback active"}</span>
+          {analytics && (
+            <span>
+              Utilization: <strong className="text-navy">{analytics.capacityUtilizationPct}%</strong> · Acceptance:{" "}
+              <strong className="text-navy">{analytics.bookingAcceptanceRatePct}%</strong> · Notifications:{" "}
+              <strong className="text-navy">{notifications.length}</strong>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {actionFeedback && (
+        <div role="status" className="rounded-md border border-primary/30 bg-sky-soft px-4 py-2.5 text-xs font-semibold text-navy">
+          {actionFeedback}
+        </div>
+      )}
 
       {/* Derived KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -458,9 +504,138 @@ export function DashboardView() {
                 })}
               </div>
 
+              {/* Controlled Booking State Machine Controls */}
+              <div className="rounded-md border border-border bg-panel p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-navy">
+                    Booking State: {activeBooking.bookingState ?? activeBooking.status}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(activeBooking.bookingState === "Requested" || activeBooking.status === "Booking requested") && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={async () => {
+                            const res = await transitionBookingServer(
+                              activeBooking.id,
+                              "Accepted",
+                              "Transporter accepted booking; route-segment capacity atomically reserved.",
+                            );
+                            setActionFeedback(res.ok ? `Accepted ${activeBooking.reference} and reserved capacity.` : res.error ?? "Failed");
+                          }}
+                        >
+                          Accept &amp; Reserve Capacity
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs"
+                          onClick={async () => {
+                            const res = await transitionBookingServer(activeBooking.id, "Rejected", "Declined by transporter.");
+                            setActionFeedback(res.ok ? `Rejected ${activeBooking.reference}.` : res.error ?? "Failed");
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    )}
+                    {activeBooking.bookingState === "Accepted" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          const res = await transitionBookingServer(activeBooking.id, "Confirmed", "Booking terms confirmed.");
+                          setActionFeedback(res.ok ? `Confirmed ${activeBooking.reference}.` : res.error ?? "Failed");
+                        }}
+                      >
+                        Confirm Booking
+                      </Button>
+                    )}
+                    {activeBooking.bookingState === "Confirmed" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          const res = await transitionBookingServer(activeBooking.id, "Pickup scheduled", "Pickup slot scheduled.");
+                          setActionFeedback(res.ok ? `Pickup scheduled for ${activeBooking.reference}.` : res.error ?? "Failed");
+                        }}
+                      >
+                        Schedule Pickup
+                      </Button>
+                    )}
+                    {activeBooking.bookingState === "Picked up" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          const res = await transitionBookingServer(activeBooking.id, "In transit", "Vehicle departed for destination.");
+                          setActionFeedback(res.ok ? `${activeBooking.reference} marked In Transit.` : res.error ?? "Failed");
+                        }}
+                      >
+                        Mark In Transit
+                      </Button>
+                    )}
+                    {activeBooking.bookingState === "Delivered" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={async () => {
+                          const res = await transitionBookingServer(activeBooking.id, "Completed", "Delivery settled and job closed.");
+                          setActionFeedback(res.ok ? `${activeBooking.reference} completed.` : res.error ?? "Failed");
+                        }}
+                      >
+                        Complete Job
+                      </Button>
+                    )}
+                    {!["Completed", "Cancelled", "Rejected"].includes(activeBooking.bookingState ?? "") && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs text-destructive"
+                        onClick={async () => {
+                          const res = await transitionBookingServer(activeBooking.id, "Cancelled", "Cancelled; reserved capacity released.");
+                          setActionFeedback(res.ok ? `${activeBooking.reference} cancelled and capacity rolled back.` : res.error ?? "Failed");
+                        }}
+                      >
+                        <XCircle size={12} className="mr-1" /> Cancel
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs"
+                      onClick={async () => {
+                        const res = await createSupportCaseServer({
+                          bookingId: activeBooking.id,
+                          issueCategory: "delay",
+                          description: `Support / dispute raised from dashboard for ${activeBooking.reference}`,
+                        });
+                        setActionFeedback(res.ok ? `Support case opened for ${activeBooking.reference}.` : res.error ?? "Failed");
+                      }}
+                    >
+                      Report Issue
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
               {/* Timeline */}
               <div>
-                <h4 className="mb-2 text-xs font-bold uppercase text-muted-foreground">Tracking Timeline</h4>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase text-muted-foreground">Tracking Timeline</h4>
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Manual Milestone Tracking · Live GPS not active
+                  </span>
+                </div>
                 <div className="space-y-2">
                   {activeBooking.timeline.map((event, idx) => (
                     <div key={`${event.status}-${idx}`} className="flex items-start gap-2.5 text-xs">
@@ -503,35 +678,34 @@ export function DashboardView() {
                             size="sm"
                             variant="outline"
                             className="h-7 px-2 text-xs"
-                            onClick={() => {
-                              const code = generateOtp(activeBooking.id, "pickup");
-                              setOtpFeedback(`Generated Demo Pickup OTP: ${code}`);
+                            onClick={async () => {
+                              const res = await generateServerOtpAction(activeBooking.id, "pickup");
+                              setOtpFeedback(
+                                res.ok
+                                  ? `Server Pickup OTP generated (expires in 15m, max 3 attempts). Evaluator code: ${res.demoOtpForTesting}`
+                                  : res.error ?? "Failed to generate OTP",
+                              );
                             }}
                           >
                             <KeyRound size={12} /> {t.dashboard.generateCode}
                           </Button>
                         )}
                       </div>
-                      {activeBooking.pickupOtp && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                          Demo OTP: <strong className="font-mono text-navy">{activeBooking.pickupOtp}</strong>
-                        </p>
-                      )}
                       {!activeBooking.pickupVerified && (
                         <div className="mt-2 flex gap-1.5">
                           <Input
                             value={pickupCodeInput}
                             onChange={(e) => setPickupCodeInput(e.target.value)}
-                            placeholder="Enter pickup OTP"
+                            placeholder="Enter 6-digit pickup OTP"
                             className="h-8 text-xs"
                           />
                           <Button
                             type="button"
                             size="sm"
                             className="h-8 text-xs"
-                            onClick={() => {
-                              const res = verifyOtp(activeBooking.id, "pickup", pickupCodeInput);
-                              setOtpFeedback(res.message);
+                            onClick={async () => {
+                              const res = await verifyServerOtpAction(activeBooking.id, "pickup", pickupCodeInput);
+                              setOtpFeedback(res.ok ? "Pickup OTP verified on server!" : res.error ?? "Verification failed");
                               if (res.ok) setPickupCodeInput("");
                             }}
                           >
@@ -553,35 +727,34 @@ export function DashboardView() {
                             size="sm"
                             variant="outline"
                             className="h-7 px-2 text-xs"
-                            onClick={() => {
-                              const code = generateOtp(activeBooking.id, "delivery");
-                              setOtpFeedback(`Generated Demo Delivery OTP: ${code}`);
+                            onClick={async () => {
+                              const res = await generateServerOtpAction(activeBooking.id, "delivery");
+                              setOtpFeedback(
+                                res.ok
+                                  ? `Server Delivery OTP generated (expires in 15m, max 3 attempts). Evaluator code: ${res.demoOtpForTesting}`
+                                  : res.error ?? "Failed to generate OTP",
+                              );
                             }}
                           >
                             <KeyRound size={12} /> {t.dashboard.generateCode}
                           </Button>
                         )}
                       </div>
-                      {activeBooking.deliveryOtp && (
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                          Demo OTP: <strong className="font-mono text-navy">{activeBooking.deliveryOtp}</strong>
-                        </p>
-                      )}
                       {!activeBooking.deliveryVerified && (
                         <div className="mt-2 flex gap-1.5">
                           <Input
                             value={deliveryCodeInput}
                             onChange={(e) => setDeliveryCodeInput(e.target.value)}
-                            placeholder="Enter delivery OTP"
+                            placeholder="Enter 6-digit delivery OTP"
                             className="h-8 text-xs"
                           />
                           <Button
                             type="button"
                             size="sm"
                             className="h-8 text-xs"
-                            onClick={() => {
-                              const res = verifyOtp(activeBooking.id, "delivery", deliveryCodeInput);
-                              setOtpFeedback(res.message);
+                            onClick={async () => {
+                              const res = await verifyServerOtpAction(activeBooking.id, "delivery", deliveryCodeInput);
+                              setOtpFeedback(res.ok ? "Delivery OTP verified on server!" : res.error ?? "Verification failed");
                               if (res.ok) setDeliveryCodeInput("");
                             }}
                           >
@@ -603,6 +776,82 @@ export function DashboardView() {
           )}
         </div>
       </div>
+
+      {activeRole === "admin" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-lg border border-border bg-card p-6 shadow-soft">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={18} className="text-primary" />
+              <h3 className="font-display text-lg font-extrabold text-navy">Admin Moderation &amp; Verification Queue</h3>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Server-enforced administrator actions: verify transporters/vehicles, pause suspicious listings, or resolve support cases.
+            </p>
+            <div className="mt-4 space-y-2">
+              {vehicles.slice(0, 4).map((v) => (
+                <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-panel p-2.5 text-xs">
+                  <span>
+                    <strong>{v.id}</strong> · {v.transporter} ({v.tripStatus ?? "Active"})
+                  </span>
+                  <div className="flex gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => void adminModerateServer("verify_transporter", v.id)}
+                    >
+                      Verify Transporter
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => void adminModerateServer(v.tripStatus === "Paused" ? "activate_listing" : "pause_listing", v.id)}
+                    >
+                      {v.tripStatus === "Paused" ? "Activate" : "Pause"}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              {supportCases.map((sc) => (
+                <div key={sc.caseId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-panel p-2.5 text-xs">
+                  <span>
+                    <strong>{sc.caseId}</strong> ({sc.issueCategory}): {sc.description} · [{sc.caseStatus}]
+                  </span>
+                  {sc.caseStatus !== "resolved" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => void adminModerateServer("resolve_case", sc.caseId, "Resolved by admin")}
+                    >
+                      Resolve
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card p-6 shadow-soft">
+            <h3 className="font-display text-lg font-extrabold text-navy">Security &amp; Audit Log (Admin Only)</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Recent server-recorded actions across bookings, OTPs, trips, and moderation.
+            </p>
+            <div className="mt-4 max-h-64 space-y-1.5 overflow-y-auto text-xs">
+              {auditLogs.length === 0 ? (
+                <p className="text-muted-foreground">No audit events recorded yet in this session.</p>
+              ) : (
+                auditLogs.slice(0, 20).map((log) => (
+                  <div key={log.logId} className="rounded border border-border/70 bg-panel px-2.5 py-1.5">
+                    <span className="font-mono font-semibold text-navy">{log.action}</span> · {log.entityType} ({log.entityId}) · role={log.userRole}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

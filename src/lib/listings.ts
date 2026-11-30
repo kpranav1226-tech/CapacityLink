@@ -1,3 +1,12 @@
+import {
+  buildRouteSegments,
+  type BookingState,
+  type CapacitySegment,
+  type TrackingEvent,
+  type TripStatus,
+  type VerificationTier,
+} from "./marketplace-types";
+
 export type CargoCategory =
   | "General Parcels"
   | "FMCG & Retail"
@@ -64,6 +73,13 @@ export type Listing = {
   status: "Demo Available";
   isDemo: true;
   isReturnTrip?: boolean;
+  intermediateStops?: string[];
+  routeStops?: string[];
+  segments?: CapacitySegment[];
+  tripStatus?: TripStatus;
+  verificationTier?: VerificationTier;
+  lastConfirmedAt?: string;
+  priceBasis?: "Per kg estimate" | "Fixed trip quote" | "Corridor estimate";
 };
 
 export type ShipmentRequest = {
@@ -71,18 +87,24 @@ export type ShipmentRequest = {
   from: string;
   to: string;
   date: string;
+  deliveryDeadline?: string;
   cargoCategory: CargoCategory;
   weightKg: number;
   volumeM3: number;
+  dimensions?: string;
+  fragility?: "Standard" | "Fragile" | "High-value";
   description: string;
   budgetInr: number;
   handlingRequirements: string;
+  contactName?: string;
+  contactPhone?: string;
   createdAt: string;
 };
 
 export type BookingRecord = {
   id: string;
   reference: string;
+  shipmentId?: string;
   listingId: string;
   transporter: string;
   vehicleType: VehicleType;
@@ -95,13 +117,16 @@ export type BookingRecord = {
   weightKg: number;
   volumeM3: number;
   estimatedTotalInr: number;
+  agreedPriceInr?: number;
   status: ShipmentStatus;
+  bookingState?: BookingState;
   pickupOtp: string | null;
   deliveryOtp: string | null;
   pickupVerified: boolean;
   deliveryVerified: boolean;
   createdAt: string;
   timeline: { status: ShipmentStatus; timestamp: string; note: string }[];
+  trackingEvents?: TrackingEvent[];
 };
 
 export const INDIAN_CITIES = [
@@ -217,6 +242,13 @@ const RAW_30_VEHICLES: SeedSpec[] = [
 // Wait: Section 2 explicitly specifies CL-DEMO-022 as Mangaluru -> Kochi! Let's keep CL-DEMO-022 exact as Mangaluru -> Kochi AND add a dedicated return-leg listing or keep Chittoor->Bengaluru / Bengaluru->Chittoor clearly supported. Let's make CL-DEMO-022 exact: Mangaluru, Karnataka -> Kochi, Kerala!
 RAW_30_VEHICLES[21] = ["CL-DEMO-022", "Ashok Leyland Truck", "Truck", "Light/Medium Truck", "Mangaluru", "Karnataka", "Kochi", "Kerala", "South", 6000, 2500, 42, 9000, ["Packaged goods", "General cargo"], "2026-12-01", "04:00 PM", "7.5 hrs (est.)", "Konkan Malabar Demo"];
 
+const DEMO_INTERMEDIATE_STOPS: Record<string, string[]> = {
+  "CL-DEMO-001": ["Vellore"],
+  "CL-DEMO-009": ["Hosur"],
+  "CL-DEMO-013": ["Vijayawada"],
+  "CL-DEMO-017": ["Ranipet"],
+};
+
 export const listings: Listing[] = RAW_30_VEHICLES.map((s) => {
   const [
     id,
@@ -241,6 +273,10 @@ export const listings: Listing[] = RAW_30_VEHICLES.map((s) => {
   const volumeM3 = Number((capacityKg / 250).toFixed(1));
   const ratePerKg = Math.max(1, Math.round(illustrativePriceInr / capacityKg));
   const isCold = vehicleCategory === "Refrigerated";
+  const intermediateStops = DEMO_INTERMEDIATE_STOPS[id] ?? [];
+  const routeStops = [from, ...intermediateStops, to];
+  const segments = buildRouteSegments(id, routeStops, capacityKg, volumeM3);
+  const num = Number(id.slice(-2)) || 1;
   return {
     id,
     vehicleName,
@@ -265,12 +301,26 @@ export const listings: Listing[] = RAW_30_VEHICLES.map((s) => {
     ratePerKg,
     cargoCompatibility,
     restrictions: isCold ? ["Temperature-controlled & food-grade cargo"] : ["No Hazardous Materials", "No Perishables"],
-    reliabilityScore: 90 + (Number(id.slice(-2)) % 8),
+    reliabilityScore: 90 + (num % 8),
     contactPhone: `+91 98000 00${id.slice(-3)} (Demo)`,
     corridorTag: `${from}–${to} (${region})`,
     status: "Demo Available",
     isDemo: true,
     isReturnTrip: (from === "Bengaluru" && to === "Chittoor") || (from === "Cuttack" && to === "Kolkata"),
+    intermediateStops,
+    routeStops,
+    segments,
+    tripStatus: "Active",
+    verificationTier: {
+      phoneVerified: true,
+      identityVerified: num % 2 === 1,
+      vehicleVerified: num % 3 !== 0,
+      transporterVerified: num % 2 === 1 && num % 3 !== 0,
+      completedJobsCount: 12 + (num % 19),
+      rating: Number((4.3 + ((num % 6) * 0.1)).toFixed(1)),
+    },
+    lastConfirmedAt: "2026-11-30T06:00:00Z",
+    priceBasis: "Per kg estimate",
   };
 });
 

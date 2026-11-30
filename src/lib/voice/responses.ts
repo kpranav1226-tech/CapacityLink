@@ -29,18 +29,58 @@ export function msgAskMissing(lang: L, fields: string[]): string {
   });
 }
 
-export function msgMatchesFound(lang: L, count: number, from: string, to: string, weightKg?: number): string {
+export interface MatchReplyDetail {
+  id: string;
+  type: string;
+  from: string;
+  to: string;
+  capacityKg: number;
+  totalCapacityKg: number;
+  illustrativePriceInr: number;
+  routeMatchType: "Exact Route" | "Route Segment" | "Corridor Proximity";
+}
+
+export interface InsufficientCapacityDetail {
+  id: string;
+  from: string;
+  to: string;
+  capacityKg: number;
+  requestedKg: number;
+}
+
+export function msgMatchesFound(
+  lang: L,
+  count: number,
+  from: string,
+  to: string,
+  weightKg?: number,
+  topMatch?: MatchReplyDetail,
+  insufficientMatch?: InsufficientCapacityDetail,
+): string {
   if (count === 0) {
+    if (insufficientMatch) {
+      const m = insufficientMatch;
+      return t(lang, {
+        en: `DEMO listing ${m.id} (${m.from} → ${m.to}) only has ${m.capacityKg} kg available capacity, which is insufficient for ${m.requestedKg} kg. Currently, no matching vehicle capacity is available for this route in our demo listings. Try reducing the shipment size or post your shipment.`,
+        te: `డెమో వాహనం ${m.id} (${m.from} → ${m.to}) లో ${m.capacityKg} కిలోల సామర్థ్యం మాత్రమే ఖాళీగా ఉంది, ${m.requestedKg} కిలోలకు సరిపోదు. బరువు తగ్గించి చూడండి లేదా షిప్‌మెంట్ పోస్ట్ చేయండి.`,
+        hi: `डेमो वाहन ${m.id} (${m.from} → ${m.to}) में केवल ${m.capacityKg} किलो जगह खाली है, जो ${m.requestedKg} किलो के लिए अपर्याप्त है। कृपया वज़न कम करें या शिपमेंट पोस्ट करें।`,
+        ta: `டெமோ வாகனம் ${m.id} (${m.from} → ${m.to}) இல் ${m.capacityKg} கிலோ மட்டுமே உள்ளது; ${m.requestedKg} கிலோவுக்குப் போதாது. எடையைக் குறைத்து முயற்சிக்கவும்.`,
+        kn: `ಡೆಮೊ ವಾಹನ ${m.id} (${m.from} → ${m.to}) ನಲ್ಲಿ ${m.capacityKg} ಕೆಜಿ ಮಾತ್ರ ಲಭ್ಯವಿದೆ, ${m.requestedKg} ಕೆಜಿಗೆ ಸಾಲುವುದಿಲ್ಲ. ತೂಕವನ್ನು ಕಡಿಮೆ ಮಾಡಿ ಪ್ರಯತ್ನಿಸಿ.`,
+        ml: `ഡെമോ വാഹനം ${m.id} (${m.from} → ${m.to})-ൽ ${m.capacityKg} കിലോ മാത്രമേ ലഭ്യമുള്ളൂ, ${m.requestedKg} കിലോയ്ക്ക് മതിയാകില്ല. ഭാരം കുറച്ച് ശ്രമിക്കുക.`,
+        mr: `डेमो वाहन ${m.id} (${m.from} → ${m.to}) मध्ये फक्त ${m.capacityKg} किलो जागा शिल्लक आहे, ${m.requestedKg} किलोसाठी अपुरी आहे. वजन कमी करून पहा.`,
+      });
+    }
     return t(lang, {
-      en: `I couldn't find a compatible demo vehicle from ${from} to ${to} in the current listings. You can adjust the weight or date, or post a shipment request.`,
-      te: `ప్రస్తుత డెమో లిస్టింగ్‌లలో ${from} నుంచి ${to} కు సరిపోయే వాహనం దొరకలేదు. బరువు లేదా తేదీ మార్చవచ్చు లేదా షిప్‌మెంట్ పోస్ట్ చేయవచ్చు.`,
-      hi: `मौजूदा डेमो लिस्टिंग में ${from} से ${to} के लिए कोई उपयुक्त वाहन नहीं मिला। आप वज़न या तारीख बदल सकते हैं या शिपमेंट पोस्ट कर सकते हैं।`,
-      ta: `தற்போதைய டெமோ பட்டியலில் ${from} இலிருந்து ${to} செல்லும் பொருத்தமான வாகனம் இல்லை. எடை அல்லது தேதியை மாற்றி முயற்சிக்கலாம்.`,
-      kn: `ಪ್ರಸ್ತುತ ಡೆಮೊ ಪಟ್ಟಿಯಲ್ಲಿ ${from} ನಿಂದ ${to} ಗೆ ಹೊಂದಿಕೊಳ್ಳುವ ವಾಹನ ಸಿಗಲಿಲ್ಲ. ತೂಕ ಅಥವಾ ದಿನಾಂಕವನ್ನು ಬದಲಿಸಿ ನೋಡಬಹುದು.`,
-      ml: `നിലവിലെ ഡെമോ ലിസ്റ്റിംഗിൽ ${from}-ൽ നിന്ന് ${to}-ലേക്ക് അനുയോജ്യമായ വാഹനം കണ്ടെത്താനായില്ല. ഭാരം അല്ലെങ്കിൽ തീയതി മാറ്റി നോക്കാം.`,
-      mr: `सध्याच्या डेमो यादीत ${from} ते ${to} साठी योग्य वाहन सापडले नाही. तुम्ही वजन किंवा तारीख बदलून पाहू शकता.`,
+      en: `Currently, no matching vehicle capacity is available for ${from} → ${to} in our demo listings. You can try another date, check nearby routes, reduce shipment size, or post your shipment so transporters can respond.`,
+      te: `ప్రస్తుతం ${from} నుంచి ${to} కు సరిపోయే వాహనం మా డెమో లిస్టింగ్స్‌లో అందుబాటులో లేదు. మీరు మరో తేదీ ప్రయత్నించవచ్చు, సమీప రూట్లు చూడవచ్చు లేదా మీ షిప్‌మెంట్ పోస్ట్ చేయవచ్చు.`,
+      hi: `फिलहाल हमारी डेमो लिस्टिंग में ${from} से ${to} के लिए कोई उपयुक्त वाहन उपलब्ध नहीं है। आप दूसरी तारीख़ आज़मा सकते हैं, नज़दीकी रूट देख सकते हैं या शिपमेंट पोस्ट कर सकते हैं।`,
+      ta: `தற்போது எங்கள் டெமோ பட்டியலில் ${from} இலிருந்து ${to} செல்லும் பொருத்தமான வாகனம் இல்லை. வேறு தேதி அல்லது அருகிலுள்ள வழித்தடத்தை முயற்சிக்கவும்.`,
+      kn: `ಪ್ರಸ್ತುತ ನಮ್ಮ ಡೆಮೊ ಪಟ್ಟಿಯಲ್ಲಿ ${from} ನಿಂದ ${to} ಗೆ ಹೊಂದಿಕೊಳ್ಳುವ ವಾಹನ ಲಭ್ಯವಿಲ್ಲ. ಬೇರೆ ದಿನಾಂಕ ಅಥವಾ ಹತ್ತಿರದ ಮಾರ್ಗವನ್ನು ಪ್ರಯತ್ನಿಸಿ.`,
+      ml: `നിലവിൽ ഞങ്ങളുടെ ഡെമോ ലിസ്റ്റിംഗിൽ ${from}-ൽ നിന്ന് ${to}-ലേക്ക് അനുയോജ്യമായ വാഹനം ലഭ്യമല്ല. മറ്റൊരു തീയതിയോ അടുത്തുള്ള റൂട്ടുകളോ ശ്രമിക്കുക.`,
+      mr: `सध्या आमच्या डेमो यादीत ${from} ते ${to} साठी कोणतेही योग्य वाहन उपलब्ध नाही. तुम्ही दुसरी तारीख किंवा जवळचे मार्ग पाहू शकता.`,
     });
   }
+
   const wtEn = weightKg ? ` for ${weightKg} kg` : "";
   const wtTe = weightKg ? ` ${weightKg} కిలోల సరుకు పంపడానికి` : "";
   const wtHi = weightKg ? ` ${weightKg} किलो सामान ले जाने के लिए` : "";
@@ -49,14 +89,28 @@ export function msgMatchesFound(lang: L, count: number, from: string, to: string
   const wtMl = weightKg ? ` ${weightKg} കിലോ ചരക്ക് കൊണ്ടുപോകാൻ` : "";
   const wtMr = weightKg ? ` ${weightKg} किलो माल वाहून नेण्यासाठी` : "";
 
+  if (topMatch) {
+    const altNoteEn = topMatch.routeMatchType === "Corridor Proximity" ? " (nearby alternative route)" : "";
+    const priceEn = `₹${topMatch.illustrativePriceInr.toLocaleString("en-IN")}`;
+    return t(lang, {
+      en: `Yes, I found ${count} DEMO vehicle${count === 1 ? "" : "s"}${altNoteEn}: ${topMatch.id} (${topMatch.type}, ${topMatch.from} → ${topMatch.to}) with ${topMatch.capacityKg} kg available out of ${topMatch.totalCapacityKg} kg (illustrative price ${priceEn})${wtEn}.`,
+      te: `అవును, ${topMatch.from} నుంచి ${topMatch.to} కు${wtTe} ${count} డెమో వాహనం దొరికింది: ${topMatch.id} (${topMatch.type}), ${topMatch.capacityKg} కిలోలు అందుబాటులో ఉన్నాయి (మొత్తం ${topMatch.totalCapacityKg} కిలోలు, అంచనా ధర ${priceEn}).`,
+      hi: `हाँ, ${topMatch.from} से ${topMatch.to} के लिए${wtHi} ${count} डेमो वाहन मिला: ${topMatch.id} (${topMatch.type}), कुल ${topMatch.totalCapacityKg} किलो में से ${topMatch.capacityKg} किलो उपलब्ध है (अनुमानित मूल्य ${priceEn})।`,
+      ta: `ஆம், ${topMatch.from} இலிருந்து ${topMatch.to} செல்ல${wtTa} ${count} டெமோ வாகனம் கிடைத்தது: ${topMatch.id} (${topMatch.type}), ${topMatch.capacityKg} கிலோ உள்ளது (மொத்தம் ${topMatch.totalCapacityKg} கிலோ, மதிப்பீட்டு விலை ${priceEn}).`,
+      kn: `ಹೌದು, ${topMatch.from} ನಿಂದ ${topMatch.to} ಗೆ${wtKn} ${count} ಡೆಮೊ ವಾಹನ ಸಿಕ್ಕಿದೆ: ${topMatch.id} (${topMatch.type}), ${topMatch.totalCapacityKg} ಕೆಜಿಯಲ್ಲಿ ${topMatch.capacityKg} ಕೆಜಿ ಲಭ್ಯವಿದೆ (ಅಂದಾಜು ದರ ${priceEn}).`,
+      ml: `അതെ, ${topMatch.from}-ൽ നിന്ന് ${topMatch.to}-ലേക്ക്${wtMl} ${count} ഡെമോ വാഹനം കണ്ടെത്തി: ${topMatch.id} (${topMatch.type}), ${topMatch.totalCapacityKg} കിലോയിൽ ${topMatch.capacityKg} കിലോ ലഭ്യമാണ് (ഏകദേശ നിരക്ക് ${priceEn}).`,
+      mr: `होय, ${topMatch.from} हून ${topMatch.to} ला${wtMr} ${count} डेमो वाहन सापडले: ${topMatch.id} (${topMatch.type}), एकूण ${topMatch.totalCapacityKg} किलोपैकी ${topMatch.capacityKg} किलो उपलब्ध आहे (अंदाजे दर ${priceEn}).`,
+    });
+  }
+
   return t(lang, {
-    en: `Sure. I found ${count} compatible demo vehicle${count === 1 ? "" : "s"} from ${from} to ${to}${wtEn}. You can review the options below or say "book the first one".`,
-    te: `సరే అండి, ${from} నుంచి ${to} కు${wtTe} ${count} వాహనాలు అందుబాటులో ఉన్నాయి. కింద ఉన్న వివరాలు చూడండి, లేదా మొదటి వాహనాన్ని బుక్ చేయమని చెప్పండి.`,
-    hi: `ठीक है, ${from} से ${to} के लिए${wtHi} ${count} उपयुक्त डेमो वाहन मिले हैं। उपलब्ध विकल्प नीचे देखें या कहें "पहला बुक करो"।`,
-    ta: `சரி, ${from} இலிருந்து ${to} செல்ல${wtTa} ${count} பொருத்தமான டெமோ வாகனங்கள் கிடைத்துள்ளன. கீழே உள்ள விருப்பங்களைப் பாருங்கள்.`,
-    kn: `ಸರಿ, ${from} ನಿಂದ ${to} ಗೆ${wtKn} ${count} ಹೊಂದಿಕೊಳ್ಳುವ ಡೆಮೊ ವಾಹನಗಳು ಸಿಕ್ಕಿವೆ. ಲಭ್ಯವಿರುವ ಆಯ್ಕೆಗಳನ್ನು ಕೆಳಗೆ ನೋಡಿ.`,
-    ml: `ശരി, ${from}-ൽ നിന്ന് ${to}-ലേക്ക്${wtMl} ${count} അനുയോജ്യമായ ഡെമോ വാഹനങ്ങൾ കണ്ടെത്തി. ലഭ്യമായ വാഹനങ്ങൾ താഴെ കാണാം.`,
-    mr: `ठीक आहे, ${from} हून ${to} ला${wtMr} ${count} योग्य डेमो वाहने सापडली आहेत. उपलब्ध पर्याय खाली पहा.`,
+    en: `Sure. I found ${count} compatible DEMO vehicle${count === 1 ? "" : "s"} from ${from} to ${to}${wtEn}.`,
+    te: `సరే అండి, ${from} నుంచి ${to} కు${wtTe} ${count} డెమో వాహనాలు అందుబాటులో ఉన్నాయి.`,
+    hi: `ठीक है, ${from} से ${to} के लिए${wtHi} ${count} उपयुक्त डेमो वाहन मिले हैं।`,
+    ta: `சரி, ${from} இலிருந்து ${to} செல்ல${wtTa} ${count} பொருத்தமான டெமோ வாகனங்கள் கிடைத்துள்ளன.`,
+    kn: `ಸರಿ, ${from} ನಿಂದ ${to} ಗೆ${wtKn} ${count} ಹೊಂದಿಕೊಳ್ಳುವ ಡೆಮೊ ವಾಹನಗಳು ಸಿಕ್ಕಿವೆ.`,
+    ml: `ശരി, ${from}-ൽ നിന്ന് ${to}-ലേക്ക്${wtMl} ${count} അനുയോജ്യമായ ഡെമോ വാഹനങ്ങൾ കണ്ടെത്തി.`,
+    mr: `ठीक आहे, ${from} हून ${to} ला${wtMr} ${count} योग्य डेमो वाहने सापडली आहेत.`,
   });
 }
 

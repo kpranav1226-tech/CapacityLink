@@ -374,12 +374,26 @@ export function processAssistantTurn(
   // Fallback language switch if detectIntent caught it via another path
   if ((intent === "CHANGE_LANGUAGE" || intent === "SET_VOICE_LANGUAGE") && freshEntities.targetLanguage) {
     const newLang = freshEntities.targetLanguage;
-    const replyText = msgLanguageSwitched(newLang);
+    let replyText = msgLanguageSwitched(newLang);
+    if (ctx.lastMatches.length > 0 && /\b(it|available|route|vehicle|truck)\b/i.test(rawText)) {
+      const top = ctx.lastMatches[0]!;
+      replyText = `${replyText} ${msgMatchesFound(newLang, ctx.lastMatches.length, top.listing.from, top.listing.to, ctx.entities.weightKg, {
+        id: top.listing.id,
+        type: top.listing.type,
+        from: top.listing.from,
+        to: top.listing.to,
+        capacityKg: top.listing.capacityKg,
+        totalCapacityKg: top.listing.totalCapacityKg,
+        illustrativePriceInr: top.estimatedCostInr,
+        routeMatchType: top.routeMatchType,
+      })}`;
+    }
     return {
       replyText,
       intent,
       requiresConfirmation: Boolean(ctx.pendingConfirmation),
       languageSwitchedTo: newLang,
+      ...(ctx.lastMatches.length > 0 ? { card: { type: "matches" as const, title: `${ctx.lastMatches[0]!.listing.from} → ${ctx.lastMatches[0]!.listing.to}`, matches: ctx.lastMatches } } : {}),
       nextContext: { ...ctx, language: newLang, preferredLanguage: newLang, lastAssistantReply: replyText },
     };
   }
@@ -622,6 +636,9 @@ export function processAssistantTurn(
         score: listing.reliabilityScore,
         estimatedCostInr: listing.illustrativePriceInr,
         routeMatchType: "Exact Route",
+        detourKmEstimate: 0,
+        matchedSegmentIds: [],
+        scoreBreakdown: { route: 35, schedule: 20, price: 20, capacity: 10, reliability: 10, freshness: 5 },
         reasons: [`Demo listing ${listing.id}: ${listing.from} → ${listing.to}`],
       }));
     } else if (pool.length === 0 || freshEntities.vehicleCategory) {
@@ -729,6 +746,40 @@ export function processAssistantTurn(
 
   // 4. FIND_CAPACITY or MATCH_SHIPMENT
   if (intent === "FIND_CAPACITY" || intent === "MATCH_SHIPMENT") {
+    // Follow-up: "How much capacity is left?"
+    if (/\b(how much capacity is left|remaining capacity|capacity left)\b/i.test(rawText) && ctx.lastMatches.length > 0) {
+      const top = ctx.lastMatches[0]!;
+      return {
+        replyText: `DEMO vehicle ${top.listing.id} (${top.listing.from} → ${top.listing.to}) has ${top.listing.capacityKg} kg available out of ${top.listing.totalCapacityKg} kg (${top.listing.availablePct}% free).`,
+        intent,
+        requiresConfirmation: false,
+        card: { type: "matches" as const, title: `${top.listing.from} → ${top.listing.to}`, matches: ctx.lastMatches },
+        nextContext: { ...workingCtx, lastIntent: intent, entities: merged },
+      };
+    }
+
+    // Follow-up: "Show me another vehicle"
+    if (/\b(another vehicle|next vehicle|other vehicle)\b/i.test(rawText) && ctx.lastMatches.length > 0) {
+      if (ctx.lastMatches.length > 1) {
+        const alt = ctx.lastMatches[1]!;
+        const rotated = [...ctx.lastMatches.slice(1), ctx.lastMatches[0]!];
+        return {
+          replyText: `Another matching DEMO vehicle is ${alt.listing.id} (${alt.listing.type}, ${alt.listing.from} → ${alt.listing.to}) with ${alt.listing.capacityKg} kg available (illustrative price ₹${alt.estimatedCostInr.toLocaleString("en-IN")}).`,
+          intent,
+          requiresConfirmation: false,
+          card: { type: "matches" as const, title: `${alt.listing.from} → ${alt.listing.to}`, matches: rotated },
+          nextContext: { ...workingCtx, lastIntent: intent, entities: merged, lastMatches: rotated },
+        };
+      }
+      const only = ctx.lastMatches[0]!;
+      return {
+        replyText: `Only 1 matching DEMO vehicle (${only.listing.id}, ${only.listing.from} → ${only.listing.to}) is currently listed for this route.`,
+        intent,
+        requiresConfirmation: false,
+        nextContext: { ...workingCtx, lastIntent: intent, entities: merged },
+      };
+    }
+
     const from = merged.from ?? "";
     const to = merged.to ?? "";
     const hasFilter = Boolean(
@@ -751,13 +802,14 @@ export function processAssistantTurn(
 
     const searchFrom = from || "";
     const searchTo = to || "";
+    const requestedWeight = merged.weightKg ?? 100;
     const matches = matchCapacity(
       {
         from: searchFrom,
         to: searchTo,
         date: merged.date ?? "",
         cargoCategory: merged.cargoCategory ?? "General Parcels",
-        weightKg: merged.weightKg ?? 100,
+        weightKg: requestedWeight,
         volumeM3: merged.volumeM3 ?? 0.4,
         ...(merged.vehicleCategory ? { vehicleCategory: merged.vehicleCategory } : {}),
         ...(merged.minAvailablePct !== undefined ? { minAvailablePct: merged.minAvailablePct } : {}),
@@ -768,8 +820,42 @@ export function processAssistantTurn(
 
     const routeLabelFrom = searchFrom || "all India origins";
     const routeLabelTo = searchTo || "all destinations";
+    const topMatch = matches[0]
+      ? {
+          id: matches[0].listing.id,
+          type: matches[0].listing.type,
+          from: matches[0].listing.from,
+          to: matches[0].listing.to,
+          capacityKg: matches[0].listing.capacityKg,
+          totalCapacityKg: matches[0].listing.totalCapacityKg,
+          illustrativePriceInr: matches[0].estimatedCostInr,
+          routeMatchType: matches[0].routeMatchType,
+        }
+      : undefined;
+
+    let insufficientMatch: { id: string; from: string; to: string; capacityKg: number; requestedKg: number } | undefined;
+    if (matches.length === 0 && searchFrom && searchTo && merged.weightKg) {
+      const fNorm = searchFrom.toLowerCase();
+      const tNorm = searchTo.toLowerCase();
+      const underCap = app.vehicles.find(
+        (v) =>
+          v.from.toLowerCase().includes(fNorm) &&
+          v.to.toLowerCase().includes(tNorm) &&
+          v.capacityKg < merged.weightKg!,
+      );
+      if (underCap) {
+        insufficientMatch = {
+          id: underCap.id,
+          from: underCap.from,
+          to: underCap.to,
+          capacityKg: underCap.capacityKg,
+          requestedKg: merged.weightKg,
+        };
+      }
+    }
+
     return {
-      replyText: msgMatchesFound(nextLang, matches.length, routeLabelFrom, routeLabelTo, merged.weightKg),
+      replyText: msgMatchesFound(nextLang, matches.length, routeLabelFrom, routeLabelTo, merged.weightKg, topMatch, insufficientMatch),
       intent,
       requiresConfirmation: false,
       ...(matches.length > 0 ? { card: { type: "matches" as const, title: `${routeLabelFrom} → ${routeLabelTo}`, matches } } : {}),

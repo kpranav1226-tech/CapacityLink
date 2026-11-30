@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { INDIAN_CITIES, type Listing, type VehicleType } from "@/lib/listings";
+import type { TripStatus } from "@/lib/marketplace-types";
 import { useDemoStore } from "@/lib/demo-store";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -26,13 +27,14 @@ const RESTRICTION_OPTIONS = [
 
 export function ListCapacityForm() {
   const { t } = useI18n();
-  const { addVehicleCapacity } = useDemoStore();
+  const { vehicles, addVehicleCapacity, updateTripStatusServer } = useDemoStore();
 
   const [transporter, setTransporter] = useState("");
   const [vehicleType, setVehicleType] = useState<VehicleType>("Truck");
   const [vehicleNumber, setVehicleNumber] = useState("");
   const [from, setFrom] = useState("Chittoor");
   const [to, setTo] = useState("Bengaluru");
+  const [intermediateStopsInput, setIntermediateStopsInput] = useState("Tirupati");
   const [date, setDate] = useState("2026-12-01");
   const [when, setWhen] = useState("08:00 AM");
   const [estimatedArrival, setEstimatedArrival] = useState("2026-12-01, 12:30 PM");
@@ -43,6 +45,8 @@ export function ListCapacityForm() {
   const [contactPhone, setContactPhone] = useState("+91 98490 00299 (Demo)");
   const [restrictions, setRestrictions] = useState<string[]>(["No Hazardous Materials"]);
   const [isReturnTrip, setIsReturnTrip] = useState(false);
+  const [tripStatus, setTripStatus] = useState<TripStatus>("Active");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [createdListing, setCreatedListing] = useState<Listing | null>(null);
@@ -73,6 +77,11 @@ export function ListCapacityForm() {
       return;
     }
 
+    const intermediateStops = intermediateStopsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s && s.toLowerCase() !== from.trim().toLowerCase() && s.toLowerCase() !== to.trim().toLowerCase());
+
     const created = addVehicleCapacity({
       transporter: transporter.trim(),
       type: vehicleType,
@@ -89,6 +98,8 @@ export function ListCapacityForm() {
       restrictions,
       contactPhone: contactPhone.trim(),
       isReturnTrip,
+      intermediateStops,
+      tripStatus,
     });
 
     setCreatedListing(created);
@@ -299,6 +310,32 @@ export function ListCapacityForm() {
             </p>
           )}
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">
+                Intermediate Stops (comma-separated, optional)
+              </span>
+              <Input
+                value={intermediateStopsInput}
+                onChange={(e) => setIntermediateStopsInput(e.target.value)}
+                placeholder="e.g. Tirupati, Vellore"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-bold uppercase text-muted-foreground">
+                Listing Status
+              </span>
+              <select
+                value={tripStatus}
+                onChange={(e) => setTripStatus(e.target.value as TripStatus)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="Active">Active (Visible in matching)</option>
+                <option value="Draft">Draft (Saved only)</option>
+              </select>
+            </label>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p className="text-xs text-muted-foreground">
               Published trips are stored in your local demo session and immediately searchable.
@@ -319,7 +356,7 @@ export function ListCapacityForm() {
             <CheckCircle2 className="mt-0.5 shrink-0 text-success" size={22} />
             <div>
               <p className="font-display text-base font-bold text-navy">
-                Trip Published · {createdListing.from} → {createdListing.to} ({createdListing.id})
+                Trip {createdListing.tripStatus === "Draft" ? "Saved as Draft" : "Published"} · {createdListing.from} → {createdListing.to} ({createdListing.id})
               </p>
               <p className="mt-1 text-sm text-foreground/80">
                 {createdListing.transporter} ({createdListing.type}) · {createdListing.capacityKg} kg /{" "}
@@ -339,6 +376,74 @@ export function ListCapacityForm() {
           </div>
         </div>
       )}
+
+      <div className="rounded-lg border border-border bg-card p-6 shadow-panel">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div>
+            <h3 className="font-display text-lg font-extrabold text-navy">Manage Listed Trips</h3>
+            <p className="text-xs text-muted-foreground">
+              Pause, activate, or cancel trips safely. Active bookings prevent unsafe cancellation.
+            </p>
+          </div>
+          {statusMessage && <span className="text-xs font-semibold text-primary">{statusMessage}</span>}
+        </div>
+        <div className="mt-4 space-y-2.5">
+          {vehicles.slice(0, 6).map((v) => (
+            <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-panel p-3 text-xs">
+              <div>
+                <p className="font-bold text-navy">
+                  {v.id} · {(v.routeStops ?? [v.from, v.to]).join(" → ")}
+                </p>
+                <p className="text-muted-foreground">
+                  {v.transporter} · {v.capacityKg}/{v.totalCapacityKg} kg free · Status:{" "}
+                  <strong className="text-navy">{v.tripStatus ?? "Active"}</strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {v.tripStatus !== "Active" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const res = await updateTripStatusServer(v.id, "Active");
+                      setStatusMessage(res.ok ? `${v.id} activated.` : res.error ?? "Failed");
+                    }}
+                  >
+                    Activate
+                  </Button>
+                )}
+                {v.tripStatus !== "Paused" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const res = await updateTripStatusServer(v.id, "Paused");
+                      setStatusMessage(res.ok ? `${v.id} paused.` : res.error ?? "Failed");
+                    }}
+                  >
+                    Pause
+                  </Button>
+                )}
+                {v.tripStatus !== "Cancelled" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={async () => {
+                      const res = await updateTripStatusServer(v.id, "Cancelled");
+                      setStatusMessage(res.ok ? `${v.id} cancelled.` : res.error ?? "Failed");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

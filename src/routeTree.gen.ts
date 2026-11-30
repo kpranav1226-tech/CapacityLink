@@ -21,6 +21,8 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ShipAParcelRouteImport } from './routes/ship-a-parcel'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as VoiceEvalRouteImport } from './routes/voice-eval'
+import { Route as ApiMarketplaceRouteImport } from './routes/api/marketplace'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +85,16 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VoiceEvalRoute = VoiceEvalRouteImport.update({
+  id: '/voice-eval',
+  path: '/voice-eval',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMarketplaceRoute = ApiMarketplaceRouteImport.update({
+  id: '/api/marketplace',
+  path: '/api/marketplace',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTtsRoute = ApiTtsRouteImport.update({
   id: '/api/tts',
   path: '/api/tts',
@@ -102,6 +114,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/voice-eval': typeof VoiceEvalRoute
+  '/api/marketplace': typeof ApiMarketplaceRoute
   '/api/tts': typeof ApiTtsRoute
 }
 export interface FileRoutesByTo {
@@ -117,6 +131,8 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/voice-eval': typeof VoiceEvalRoute
+  '/api/marketplace': typeof ApiMarketplaceRoute
   '/api/tts': typeof ApiTtsRoute
 }
 export interface FileRoutesById {
@@ -133,6 +149,8 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/ship-a-parcel': typeof ShipAParcelRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/voice-eval': typeof VoiceEvalRoute
+  '/api/marketplace': typeof ApiMarketplaceRoute
   '/api/tts': typeof ApiTtsRoute
 }
 export interface FileRouteTypes {
@@ -150,6 +168,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/ship-a-parcel'
     | '/sitemap.xml'
+    | '/voice-eval'
+    | '/api/marketplace'
     | '/api/tts'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,6 +185,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/ship-a-parcel'
     | '/sitemap.xml'
+    | '/voice-eval'
+    | '/api/marketplace'
     | '/api/tts'
   id:
     | '__root__'
@@ -180,6 +202,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/ship-a-parcel'
     | '/sitemap.xml'
+    | '/voice-eval'
+    | '/api/marketplace'
     | '/api/tts'
   fileRoutesById: FileRoutesById
 }
@@ -196,6 +220,8 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   ShipAParcelRoute: typeof ShipAParcelRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  VoiceEvalRoute: typeof VoiceEvalRoute
+  ApiMarketplaceRoute: typeof ApiMarketplaceRoute
   ApiTtsRoute: typeof ApiTtsRoute
 }
 
@@ -285,6 +311,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/voice-eval': {
+      id: '/voice-eval'
+      path: '/voice-eval'
+      fullPath: '/voice-eval'
+      preLoaderRoute: typeof VoiceEvalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/marketplace': {
+      id: '/api/marketplace'
+      path: '/api/marketplace'
+      fullPath: '/api/marketplace'
+      preLoaderRoute: typeof ApiMarketplaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tts': {
       id: '/api/tts'
       path: '/api/tts'
@@ -308,6 +348,8 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   ShipAParcelRoute: ShipAParcelRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  VoiceEvalRoute: VoiceEvalRoute,
+  ApiMarketplaceRoute: ApiMarketplaceRoute,
   ApiTtsRoute: ApiTtsRoute,
 }
 export const routeTree = rootRouteImport
