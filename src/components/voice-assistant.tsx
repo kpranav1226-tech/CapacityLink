@@ -518,7 +518,7 @@ export function VoiceAssistant() {
       {open && (
         <section
           aria-label="CapacityLink Voice Assistant"
-          className="flex max-h-[80vh] w-[min(94vw,410px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-panel"
+          className="cl-drawer-slide-up flex max-h-[80vh] w-[min(94vw,410px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-panel"
         >
           {/* Header — clean, no language selector */}
           <div className="flex items-center justify-between gap-2 border-b border-border bg-navy px-4 py-3 text-hero-foreground">
@@ -539,7 +539,15 @@ export function VoiceAssistant() {
               </div>
             </div>
             <div className="flex items-center gap-1">
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.className}`}>
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.className}`}>
+                {(state === "LISTENING" || state === "SPEAKING") && (
+                  <span className="cl-voice-bars" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
                 {badge.label}
               </span>
               {state === "SPEAKING" && (
@@ -698,7 +706,7 @@ export function VoiceAssistant() {
         aria-label={open ? "Minimize voice assistant" : "Open CapacityLink Voice AI"}
         className={`voice-orb h-13 gap-2 rounded-full px-5 shadow-panel ${state === "LISTENING" ? "voice-orb-listening" : ""}`}
       >
-        <Mic size={18} />
+        <Mic size={18} className={state === "IDLE" ? "cl-voice-idle" : undefined} />
         <span className="font-display text-xs font-bold sm:text-sm">{i18n.t.assistant.openLabel}</span>
       </Button>
     </div>

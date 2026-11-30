@@ -59,7 +59,7 @@ export function SiteHeader() {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`whitespace-nowrap text-[13px] font-semibold transition-colors hover:text-primary ${
+                className={`whitespace-nowrap text-[13px] font-semibold transition-[color,transform] duration-150 hover:-translate-y-px hover:text-primary ${
                   location.pathname === item.to ? "text-primary" : "text-foreground/75"
                 }`}
               >
@@ -104,9 +104,9 @@ export function SiteHeader() {
             >
               {t.nav.login}
             </Button>
-            <Button asChild className="h-10 px-4 font-semibold">
+            <Button asChild className="group h-10 px-4 font-semibold">
               <Link to="/dashboard">
-                {t.nav.dashboard} <ArrowRight size={15} />
+                {t.nav.dashboard} <ArrowRight size={15} className="transition-transform duration-150 group-hover:translate-x-0.5" />
               </Link>
             </Button>
           </div>
@@ -123,7 +123,7 @@ export function SiteHeader() {
         {menuOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="absolute left-0 right-0 top-[72px] border-b border-border bg-background px-5 py-3 shadow-panel xl:hidden"
+            className="cl-mobile-nav-enter absolute left-0 right-0 top-[72px] border-b border-border bg-background px-5 py-3 shadow-panel xl:hidden"
           >
             {navigation.map((item) => (
               <Link
