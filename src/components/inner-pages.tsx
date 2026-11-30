@@ -45,7 +45,7 @@ export function ShipPage() {
         <div className="mx-auto grid max-w-[1320px] gap-5 px-5 md:grid-cols-3 lg:px-10">
           {[
             { icon: Route, title: "Share an existing route", text: "Match with vehicles already scheduled on corridors like Chittoor → Bengaluru." },
-            { icon: ShieldCheck, title: "QR/OTP handover demo", text: "Preview pickup and delivery verification codes from the Operations Dashboard." },
+            { icon: ShieldCheck, title: "QR/OTP handover demo", text: "Preview simulated pickup and delivery OTP codes from the Operations Dashboard." },
             { icon: Package, title: "Transparent demo tracking", text: "Follow milestone progress from Booking confirmed to Delivered." },
           ].map(({ icon: Icon, title, text }) => (
             <div key={title} className="rounded-lg border border-border bg-background p-6">
@@ -285,8 +285,8 @@ export function AboutPage() {
             with unused space—or return empty after completing a delivery.
           </p>
           <p className="mt-4 text-sm leading-7 text-muted-foreground">
-            CapacityLink demonstrates how deterministic part-load matching, reverse-load discovery, and QR/OTP handover
-            verification can connect shippers and transporters in a transparent digital workflow.
+            CapacityLink demonstrates how deterministic part-load matching, reverse-load discovery, and simulated QR/OTP handover
+            can connect shippers and transporters in a transparent digital workflow.
           </p>
           <Button asChild className="mt-7">
             <Link to="/how-it-works">

@@ -217,7 +217,7 @@ export function SiteHeader() {
             >
               <Input type="email" placeholder="Email address" aria-label="Email address" required />
               <Input type="password" placeholder="Password" aria-label="Password" required minLength={6} />
-              <Button className="w-full">{modal === "login" ? "Log in (Demo)" : "Create account (Demo)"}</Button>
+              <Button className="w-full">{modal === "login" ? "Demo login" : "Create account (Demo)"}</Button>
               {notice && (
                 <p role="status" className="text-sm text-muted-foreground">
                   Demo mode active: you can already use Find Capacity, List Capacity, Ship a Parcel, and Dashboard without logging in.

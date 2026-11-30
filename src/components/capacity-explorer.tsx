@@ -552,22 +552,22 @@ export function CapacityExplorer({
                       <div className="flex flex-wrap gap-1.5 text-[11px]">
                         {listing.verificationTier?.phoneVerified && (
                           <span className="inline-flex items-center gap-1 rounded border border-border bg-panel px-2 py-0.5 text-navy">
-                            <ShieldCheck size={11} className="text-success" /> Phone Verified (Demo)
+                            <ShieldCheck size={11} className="text-success" /> Phone Check (Demo)
                           </span>
                         )}
                         {listing.verificationTier?.identityVerified && (
                           <span className="inline-flex items-center gap-1 rounded border border-border bg-panel px-2 py-0.5 text-navy">
-                            <ShieldCheck size={11} className="text-primary" /> Identity Verified
+                            <ShieldCheck size={11} className="text-primary" /> Identity Check (Demo)
                           </span>
                         )}
                         {listing.verificationTier?.vehicleVerified && (
                           <span className="inline-flex items-center gap-1 rounded border border-border bg-panel px-2 py-0.5 text-navy">
-                            <ShieldCheck size={11} className="text-primary" /> Vehicle Verified
+                            <ShieldCheck size={11} className="text-primary" /> Vehicle Check (Demo)
                           </span>
                         )}
                         {listing.verificationTier?.transporterVerified && (
                           <span className="inline-flex items-center gap-1 rounded border border-success/40 bg-success-soft px-2 py-0.5 font-semibold text-navy">
-                            Transporter Verified · {listing.verificationTier.completedJobsCount} jobs
+                            Transporter Demo Tier · {listing.verificationTier.completedJobsCount} jobs
                           </span>
                         )}
                       </div>
@@ -664,7 +664,7 @@ export function CapacityExplorer({
             <div className="space-y-3 text-xs">
               <div className="rounded-md border border-border bg-panel p-4 space-y-1.5">
                 <p><strong>Route:</strong> {detailTarget.from}, {detailTarget.fromState} → {detailTarget.to}, {detailTarget.toState} ({detailTarget.region} India)</p>
-                <p><strong>Demo Owner:</strong> {detailTarget.transporter} (Not a verified carrier)</p>
+                <p><strong>Demo Owner:</strong> {detailTarget.transporter} (Demo profile — verification planned)</p>
                 <p><strong>Category:</strong> {detailTarget.vehicleCategory} ({detailTarget.type})</p>
                 <p><strong>Capacity:</strong> {detailTarget.capacityKg} kg available ({detailTarget.availablePct}% of {detailTarget.totalCapacityKg} kg total)</p>
                 <p><strong>Departure:</strong> {detailTarget.date} at {detailTarget.when} · Est. Duration: {detailTarget.estimatedDuration}</p>
@@ -743,7 +743,7 @@ export function CapacityExplorer({
           <DialogHeader>
             <DialogTitle className="font-display text-lg">Report Listing ({reportTarget?.id})</DialogTitle>
             <DialogDescription>
-              Flag suspicious pricing, duplicate listings, or unverified claims for administrator review.
+              Flag suspicious pricing, duplicate listings, or inaccurate claims for administrator review.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void handleReportSubmit(e)} className="space-y-3">

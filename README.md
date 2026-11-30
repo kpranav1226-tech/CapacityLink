@@ -190,6 +190,7 @@ Or connect `https://github.com/kpranav1226-tech/CapacityLink` directly in the Ve
 ## 15. Known Limitations
 
 - Persistence is local to the browser session (`localStorage`); there is no shared multi-user database backend in this hackathon prototype.
+- Transporter profiles and reliability scores are demo data; real transporter verification, live GPS tracking, payments, insurance, and SMS/WhatsApp notifications are planned.
 - QR/OTP verification and shipment tracking milestones are simulated in demo mode and do not integrate with live GPS telematics or SMS gateways.
 - Pricing estimates (`₹/kg`) are illustrative only; no payment gateway is integrated.
 

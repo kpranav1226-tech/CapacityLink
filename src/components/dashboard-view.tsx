@@ -633,7 +633,7 @@ export function DashboardView() {
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase text-muted-foreground">Tracking Timeline</h4>
                   <span className="text-[11px] font-medium text-muted-foreground">
-                    Manual Milestone Tracking · Live GPS not active
+                    Tracking Timeline (Demo) · Live GPS is planned
                   </span>
                 </div>
                 <div className="space-y-2">
@@ -782,10 +782,10 @@ export function DashboardView() {
           <div className="rounded-lg border border-border bg-card p-6 shadow-soft">
             <div className="flex items-center gap-2">
               <ShieldCheck size={18} className="text-primary" />
-              <h3 className="font-display text-lg font-extrabold text-navy">Admin Moderation &amp; Verification Queue</h3>
+              <h3 className="font-display text-lg font-extrabold text-navy">Admin Moderation &amp; Demo Review Queue</h3>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Server-enforced administrator actions: verify transporters/vehicles, pause suspicious listings, or resolve support cases.
+              Demo administrator actions: toggle demo transporter/vehicle checks (real verification planned), pause listings, or resolve support cases.
             </p>
             <div className="mt-4 space-y-2">
               {vehicles.slice(0, 4).map((v) => (
@@ -800,7 +800,7 @@ export function DashboardView() {
                       className="h-7 text-xs"
                       onClick={() => void adminModerateServer("verify_transporter", v.id)}
                     >
-                      Verify Transporter
+                      Mark Demo Check
                     </Button>
                     <Button
                       size="sm"
