@@ -15,7 +15,10 @@ import {
   msgHelp,
   msgLanguageSwitched,
   msgMatchesFound,
+  msgReportIssuePrompt,
+  msgReportIssueSubmitted,
   msgReverseLoadResult,
+  msgTrackShipmentLocalized,
   msgUnknown,
 } from "./responses";
 import type {
@@ -42,6 +45,11 @@ export type AppActions = {
     volumeM3: number;
   }) => BookingRecord;
   cancelBooking: (bookingId: string) => void;
+  reportIssue?: (input: {
+    bookingId?: string;
+    issueCategory: "fraud" | "suspicious_listing" | "damage" | "delay" | "verification_appeal" | "other";
+    description: string;
+  }) => void;
   updateShipment: (
     shipmentId: string,
     patch: Partial<Pick<ShipmentRequest, "date" | "weightKg" | "volumeM3" | "to" | "description">>,
@@ -211,6 +219,21 @@ function executePendingConfirmation(
     return {
       replyText: text,
       intent: "CANCEL_BOOKING",
+      requiresConfirmation: false,
+      nextContext: { ...ctx, pendingConfirmation: null },
+    };
+  }
+
+  if (pending.intent === "REPORT_ISSUE") {
+    const p = pending.payload as {
+      bookingId?: string;
+      issueCategory: "fraud" | "suspicious_listing" | "damage" | "delay" | "verification_appeal" | "other";
+      description: string;
+    };
+    app.reportIssue?.(p);
+    return {
+      replyText: msgReportIssueSubmitted(lang),
+      intent: "REPORT_ISSUE",
       requiresConfirmation: false,
       nextContext: { ...ctx, pendingConfirmation: null },
     };
@@ -1047,6 +1070,36 @@ export function processAssistantTurn(
     };
   }
 
+  // 8b. REPORT_ISSUE (requires confirmation before submitting support case)
+  if (intent === "REPORT_ISSUE") {
+    const lower = rawText.toLowerCase();
+    const issueCategory: "fraud" | "damage" | "delay" | "other" =
+      /\b(fraud|scam)\b|మోసం|धोखाधड़ी|மோசடி|ಮೋಸ|തട്ടിപ്പ്|फसवणूक/.test(lower)
+        ? "fraud"
+        : /\b(damage|damaged)\b|దెబ్బతింది|नुकसान|சேதம்|ಹಾನಿ|കേടുപാട്/.test(lower)
+          ? "damage"
+          : /\b(delay|late|did not arrive|didn't arrive)\b/.test(lower)
+            ? "delay"
+            : "other";
+    const bookingId = workingCtx.lastBookingId ?? app.bookings[0]?.id;
+    const confirmation: PendingConfirmation = {
+      intent: "REPORT_ISSUE",
+      summary: `Support case (${issueCategory}): ${rawText.trim()}`,
+      payload: {
+        ...(bookingId ? { bookingId } : {}),
+        issueCategory,
+        description: rawText.trim(),
+      },
+    };
+    return {
+      replyText: msgReportIssuePrompt(nextLang, rawText.trim()),
+      intent,
+      requiresConfirmation: true,
+      card: { type: "confirmation", confirmation },
+      nextContext: { ...workingCtx, lastIntent: intent, pendingConfirmation: confirmation },
+    };
+  }
+
   // 9. TRACK_SHIPMENT
   if (intent === "TRACK_SHIPMENT") {
     const booking =
@@ -1065,12 +1118,7 @@ export function processAssistantTurn(
       };
     }
 
-    const text =
-      nextLang === "te"
-        ? `బుకింగ్ ${booking.reference} (${booking.from} → ${booking.to}) ప్రస్తుత స్టేటస్: ${booking.status}. ఇది స్టేటస్ ఆధారిత డెమో ట్రాకింగ్ (లైవ్ GPS కాదు).`
-        : nextLang === "hi"
-          ? `बुकिंग ${booking.reference} (${booking.from} → ${booking.to}) का वर्तमान स्टेटस: ${booking.status}। यह स्टेटस-आधारित डेमो ट्रैकिंग है (लाइव GPS नहीं)।`
-          : `Booking ${booking.reference} (${booking.from} → ${booking.to}) is currently "${booking.status}". Note: CapacityLink provides status-based demo tracking, not live GPS tracking.`;
+    const text = msgTrackShipmentLocalized(nextLang, booking.reference, booking.from, booking.to, booking.status);
 
     return {
       replyText: text,

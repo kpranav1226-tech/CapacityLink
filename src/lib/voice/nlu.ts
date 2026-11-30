@@ -485,14 +485,32 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
     return "COMPARE_VEHICLES";
   }
 
-  // 4. Cancel booking
-  if (/\b(cancel|abort)\b/i.test(lower) && /\b(booking|shipment|order|transport|trip|cl-)\b/i.test(lower) ||
-      /(रद्द|క్యాన్సిల్)/.test(text)) {
+  // 3d. Support / Damage / Fraud / Complaint Intents (must precede POST_SHIPMENT so Telugu complaints don't route to shipment)
+  if (
+    /\b(damage|damaged|fraud|scam|complain|complaint|missing|did not arrive|didn't arrive|report (?:fraud|a problem|issue|listing|transporter)|dispute)\b/i.test(
+      lower,
+    ) ||
+    /(దెబ్బతింది|ఫిర్యాదు|మోసం|తప్పిపోయింది|नुकसान|धोखाधड़ी|शिकायत|गायब|சேதம்|புகார்|மோசடி|ಹಾನಿ|ದೂರು|ಮೋಸ|കേടുപാട്|പരാതി|തട്ടിപ്പ്|तक्रार|फसवणूक)/.test(
+      text,
+    )
+  ) {
+    return "REPORT_ISSUE";
+  }
+
+  // 4. Cancel booking (all 7 languages; do not match city names like சூரத்துக்கு containing ரத்து)
+  if (
+    (!(entities.from && entities.to) || Boolean(entities.bookingReference)) &&
+    ((/\b(cancel|abort)\b/i.test(lower) && /\b(booking|shipment|order|transport|trip|cl-)\b/i.test(lower)) ||
+      /(रद्द|క్యాన్సిల్|ரத்து|ರದ್ದು|റദ്ദാക്ക)/.test(text))
+  ) {
     return "CANCEL_BOOKING";
   }
 
-  // 5. Track shipment / booking status
-  if (/\b(track|status|where is|delivered|picked up|arrived|reached|delayed)\b/i.test(lower) || /(స్టేటస్|स्टेटस|ఎక్కడ|कहाँ)/.test(text)) {
+  // 5. Track shipment / booking status (all 7 languages)
+  if (
+    /\b(track|status|where is|delivered|picked up|arrived|reached|delayed)\b/i.test(lower) ||
+    /(స్టేటస్|स्टेटस|ఎక్కడ|कहाँ|எங்கே|நிலை|ಎಲ್ಲಿದೆ|ಸ್ಥಿತಿ|എവിടെ|നില|कुठे|स्थिती)/.test(text)
+  ) {
     return "TRACK_SHIPMENT";
   }
 
@@ -505,9 +523,11 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
     return "UPDATE_SHIPMENT";
   }
 
-  // 7. Reverse-load matching
-  if (/\b(return|returning|reverse|return[- ]?load|return trip|return cargo|going back|wapas|tirigi)\b/i.test(lower) ||
-      /(తిరిగి|वापस)/.test(text)) {
+  // 7. Reverse-load matching (all 7 languages)
+  if (
+    /\b(return|returning|reverse|return[- ]?load|return trip|return cargo|going back|wapas|tirigi)\b/i.test(lower) ||
+    /(తిరిగి|वापस|திரும்பும்|ಹಿಂತಿರುಗುವ|തിരിച്ചുള്ള|परतीच्या)/.test(text)
+  ) {
     return "REVERSE_LOAD";
   }
 
@@ -525,22 +545,38 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
     return "HELP";
   }
 
-  // 9. Pricing info (do not intercept "how much capacity is left?")
-  if ((/\b(price|pricing|cost|rate|how much|estimate|compare prices)\b/i.test(lower) || /(ధర|कितना|कीमत)/.test(text)) && !/\bcapacity\b/i.test(lower)) {
+  // 9. Pricing info (all 7 languages; do not intercept "how much capacity is left?" or route availability queries)
+  if (
+    !(entities.from && entities.to) &&
+    (/\b(price|pricing|cost|rate|how much|estimate|compare prices)\b/i.test(lower) ||
+      /(ధర|कितना|कीमत|விலை|செலவாகும்|கட்டணம்|ಬೆಲೆ|ವೆಚ್ಚ|വില(?:\s|യാ|യും|കൾ|$)|ചെലവ്|किंमत|खर्च)/.test(text)) &&
+    !/\bcapacity\b/i.test(lower)
+  ) {
     return "PRICING_INFORMATION";
   }
 
   // 10. Book capacity (selecting from matches or confirming booking; do not intercept new route search)
-  if (((/\b(book|reserve)\b/i.test(lower) || /(బుక్|बुक)/.test(text)) || (entities.selectionIndex !== undefined && /\b(option|vehicle|truck|one)\b/i.test(lower))) && !(entities.from && entities.to)) {
-    if (entities.selectionIndex !== undefined || ctx.lastMatches.length > 0 || /\b(it|this|that|second|first|third|option|vehicle|truck)\b/i.test(lower)) {
+  if (
+    ((/\b(book|reserve)\b/i.test(lower) || /(బుక్|बुक|முன்பதி|ಬುಕ್|ബുക്ക്)/.test(text)) ||
+      (entities.selectionIndex !== undefined && /\b(option|vehicle|truck|one)\b/i.test(lower))) &&
+    !(entities.from && entities.to)
+  ) {
+    if (
+      entities.selectionIndex !== undefined ||
+      ctx.lastMatches.length > 0 ||
+      /\b(it|this|that|second|first|third|option|vehicle|truck)\b/i.test(lower)
+    ) {
       return "BOOK_CAPACITY";
     }
   }
 
-  // 11. List vehicle capacity (transporter)
+  // 11. List vehicle capacity (transporter — all 7 languages)
   if (
     (/\b(list|publish|post)\b/i.test(lower) && /\b(truck|vehicle|capacity|space|van)\b/i.test(lower)) ||
-    (/\b(my truck|i have a?n? (?:available )?truck|khali jagah|khali space|space undi|ఖాళీ స్థలం|खाली जगह)\b/i.test(lower))
+    /\b(my truck|i have a?n? (?:available )?truck|khali jagah|khali space|space undi)\b/i.test(lower) ||
+    /(ఖాళీ స్థలం|ట్రక్కులో ఖాళీ|లిస్ట్ చేయండి|खाली जगह|लिस्ट करना|காலி இடம்|பதிவு செய்ய|ಖಾಲಿ ಜಾಗ|ഒഴിവുള്ള സ്ഥലം|रिकामी जागा)/.test(
+      text,
+    )
   ) {
     return "LIST_CAPACITY";
   }

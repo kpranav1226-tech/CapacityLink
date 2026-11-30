@@ -167,6 +167,7 @@ export function VoiceAssistant() {
       addShipment: activeStore.addShipment,
       createBooking: activeStore.createBooking,
       cancelBooking: activeStore.cancelBooking,
+      reportIssue: (input) => void activeStore.createSupportCaseServer(input),
       updateShipment: activeStore.updateShipment,
       updateBookingDate: activeStore.updateBookingDate,
       updateProfile: activeStore.updateProfile,

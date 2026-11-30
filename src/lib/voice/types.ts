@@ -23,6 +23,7 @@ export type AssistantIntent =
   | "CANCEL_BOOKING"
   | "UPDATE_SHIPMENT"
   | "PRICING_INFORMATION"
+  | "REPORT_ISSUE"
   | "NAVIGATION"
   | "HELP"
   | "CREATE_PROFILE"
@@ -97,6 +98,7 @@ export type PendingConfirmation = {
     | "BOOK_CAPACITY"
     | "CANCEL_BOOKING"
     | "UPDATE_SHIPMENT"
+    | "REPORT_ISSUE"
     | "CREATE_PROFILE"
     | "UPDATE_PROFILE"
     | "REMOVE_VEHICLE";

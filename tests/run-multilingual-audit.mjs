@@ -171,3 +171,7 @@ for (const r of results) {
 }
 
 console.log(JSON.stringify({ total: results.length, passed: results.filter((r) => r.passed).length, byFeature }, null, 2));
+const failedCount = results.filter((r) => !r.passed).length;
+if (failedCount > 0) {
+  process.exitCode = 1;
+}
