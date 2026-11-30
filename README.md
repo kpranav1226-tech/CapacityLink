@@ -1,8 +1,9 @@
 # CapacityLink
 
+**Live Demo:** [https://capacitylink-ten.vercel.app/](https://capacitylink-ten.vercel.app/)  
 **Smarter Logistics for a Greener India.**
 
-CapacityLink is a freight-capacity marketplace prototype that connects shippers who need to transport part-load goods with transporters who have unused cargo space on vehicles already travelling compatible routes—alongside reverse-load matching for return journeys.
+CapacityLink is a freight-capacity marketplace prototype that connects shippers who need to transport part-load goods with transporters who have unused cargo space on vehicles already travelling compatible routes—alongside reverse-load matching for return journeys, 7-language localization, and a multilingual Voice AI assistant.
 
 > **Demo Data Disclaimer:** All transporters, vehicles, routes, bookings, tracking timelines, and QR/OTP handovers in this repository use illustrative demo data stored in your browser session. CapacityLink is a hackathon prototype and not an active commercial logistics operator.
 
@@ -42,11 +43,12 @@ The proposed initial pilot corridor is **Chittoor ↔ Bengaluru**, with illustra
   - Derived demo KPIs (active shipments, available capacity, active bookings, completed deliveries).
   - Corridor capacity chart (`recharts`).
   - **Reverse-Load Matching** explorer (e.g., outbound `Chittoor → Bengaluru` → return `Bengaluru → Chittoor`).
-  - **Booking Management & Cancellation** (demo cancellation restores vehicle capacity).
-  - **Shipment Tracking Timeline** (`Booking requested` → `Booking confirmed` → `Pickup scheduled` → `Picked up` → `In transit` → `Delivered`).
-  - **QR/OTP Handover Demonstration** (generate & verify demo pickup/delivery OTPs).
-- **For Businesses (`/for-businesses`), How It Works (`/how-it-works`), Pricing (`/pricing`), About (`/about`):** Dedicated shareable routes explaining the marketplace model.
-- **Zero-API Voice Assistant:** Browser-based floating assistant mounted across all routes.
+  - **Booking Management & Cancellation** (server-validated booking state machine; demo cancellation restores reserved vehicle capacity).
+  - **Tracking Timeline (Demo)** (`Booking requested` → `Booking confirmed` → `Pickup scheduled` → `Picked up` → `In transit` → `Delivered`).
+  - **QR/OTP Handover Demonstration** (server-generated 6-digit pickup/delivery OTPs with expiry & attempt limits).
+- **7-Language Localization (`/settings`):** Instant client-side switching across **English, Telugu, Hindi, Tamil, Kannada, Malayalam, and Marathi** without page reload.
+- **Multilingual Voice AI Assistant:** Floating voice & text assistant across all routes supporting 7 languages, Priority-1 cross-language voice switching (e.g. switching between Telugu and English mid-conversation), natural spoken-form text processing (`src/lib/voice/speech-processor.ts`), and server-side Neural TTS (`/api/tts` for Azure Speech / Google Cloud TTS) with automatic browser Web Speech fallback.
+- **For Businesses (`/for-businesses`), How It Works (`/how-it-works`), Pricing (`/pricing`), About (`/about`), Profile (`/profile`), Voice Eval (`/voice-eval`):** Dedicated shareable routes and a 1,000-question multilingual voice evaluation dashboard.
 
 ---
 
@@ -106,10 +108,16 @@ CapacityLink/
     │   └── ui/
     ├── lib/
     │   ├── demo-store.tsx   # Shared React Context + localStorage demo state
-    │   ├── listings.ts      # Indian corridor demo data & types
+    │   ├── i18n/            # 7-language localization provider & locale files
+    │   ├── listings.ts      # 30 seeded Indian corridor demo vehicles & types
     │   ├── matching.ts      # Deterministic matching & reverse-load engine
+    │   ├── server/          # Server-side in-memory marketplace & OTP store
+    │   ├── voice/           # NLU, action router, speech processor, TTS provider
     │   └── recommend.server.ts
-    └── routes/              # TanStack Start file-based routes
+    └── routes/
+        ├── api/             # Server routes (/api/marketplace, /api/tts)
+        └── ...              # TanStack Start file-based routes
+tests/                       # Regression, corpus, 1000-question CSV & E2E suites
 ```
 
 ---
@@ -138,6 +146,13 @@ npx tsc --noEmit
 
 # Build production bundle
 npm run build
+
+# Run automated test suites
+node --experimental-strip-types tests/run-regression.mjs
+node --experimental-strip-types tests/run-route-corpus.mjs
+node --experimental-strip-types tests/run-1000-csv.mjs
+node --experimental-strip-types tests/run-marketplace-e2e.mjs
+node --experimental-strip-types tests/run-multilingual-audit.mjs
 ```
 
 ---
@@ -165,6 +180,9 @@ Copy `.env.example` to `.env` if you want to customize runtime settings. **No se
 | `HOST` | `0.0.0.0` | Bind host inside container |
 | `NITRO_PRESET` | `node-server` | Nitro build preset (`node-server` for Docker, `vercel` for Vercel) |
 | `LOVABLE_API_KEY` | *(empty)* | Optional AI gateway key; deterministic matching runs automatically without it |
+| `AZURE_SPEECH_KEY` | *(empty)* | Optional Azure Neural TTS key (falls back to browser Web Speech when unset) |
+| `AZURE_SPEECH_REGION` | *(empty)* | Optional Azure Speech region (e.g. `centralindia`) |
+| `GOOGLE_TTS_API_KEY` | *(empty)* | Optional Google Cloud TTS API key (used if Azure is unset) |
 
 ---
 
