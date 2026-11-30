@@ -424,7 +424,9 @@ export function DashboardView() {
                     <span>
                       {b.transporter} · ₹{b.estimatedTotalInr.toLocaleString("en-IN")} (demo)
                     </span>
-                    {b.status !== "Cancelled" && b.status !== "Delivered" && (
+                    {!["Picked up", "In transit", "Delivered", "Completed", "Cancelled", "Rejected"].includes(
+                      b.bookingState ?? b.status,
+                    ) && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -594,7 +596,9 @@ export function DashboardView() {
                         Complete Job
                       </Button>
                     )}
-                    {!["Completed", "Cancelled", "Rejected"].includes(activeBooking.bookingState ?? "") && (
+                    {!["Picked up", "In transit", "Delivered", "Completed", "Cancelled", "Rejected"].includes(
+                      activeBooking.bookingState ?? activeBooking.status,
+                    ) && (
                       <Button
                         type="button"
                         size="sm"
