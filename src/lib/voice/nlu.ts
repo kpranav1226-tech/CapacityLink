@@ -271,7 +271,7 @@ export function extractEntities(text: string): ExtractedEntities {
   const date = resolveDemoDate(text);
   if (date) entities.date = date;
 
-  const weightMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(kg|kgs|kilograms?|tons?|tonnes?|కిలోల?|కిలోలు|किलोग्राम|किलो|टन|கிலோ|டன்|ಕೆಜಿ|ಕಿಲೋ|ಟನ್|കിലോ|ടൺ)/i);
+  const weightMatch = text.match(/(\d+(?:[.,]\d+)?)\s*(kg|kgs|kilos?|kilograms?|tons?|tonnes?|కిలోల?|కిలోలు|किलोग्राम|किलो|टन|கிலோ|டன்|ಕೆಜಿ|ಕಿಲೋ|ಟನ್|കിലോ|ടൺ)/i);
   if (weightMatch?.[1] && weightMatch[2]) {
     const val = Number(weightMatch[1].replace(",", "."));
     const isTon = /ton/i.test(weightMatch[2]);
@@ -413,7 +413,7 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
   if (/\b(speak slowly|slower|slow down|slowly)\b/i.test(lower) || /(నెమ్మదిగా|धीरे बोलो)/.test(text)) {
     return "SLOWER_SPEECH";
   }
-  if (/\b(stop speaking|stop talking|be quiet|mute voice)\b/i.test(lower) || /(మాట్లాడటం ఆపండి|चुप रहो|बंद करो)/.test(text)) {
+  if (/^stop[.!]?$/i.test(lower) || /\b(stop speaking|stop talking|be quiet|mute voice)\b/i.test(lower) || /(మాట్లాడటం ఆపండి|चुप रहो|बंद करो)/.test(text)) {
     return "STOP_SPEAKING";
   }
   if (/^(continue|resume|resume speaking|keep talking)\b/i.test(lower) || /(కొనసాగించండి|जारी रखो)/.test(text)) {
@@ -492,7 +492,7 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
   }
 
   // 5. Track shipment / booking status
-  if (/\b(track|status|where is|delivered)\b/i.test(lower) || /(స్టేటస్|स्टेटस|ఎక్కడ|कहाँ)/.test(text)) {
+  if (/\b(track|status|where is|delivered|picked up|arrived|reached|delayed)\b/i.test(lower) || /(స్టేటస్|स्टेटस|ఎక్కడ|कहाँ)/.test(text)) {
     return "TRACK_SHIPMENT";
   }
 
@@ -506,7 +506,7 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
   }
 
   // 7. Reverse-load matching
-  if (/\b(return|reverse|return[- ]?load|return trip|return cargo|going back|wapas|tirigi)\b/i.test(lower) ||
+  if (/\b(return|returning|reverse|return[- ]?load|return trip|return cargo|going back|wapas|tirigi)\b/i.test(lower) ||
       /(తిరిగి|वापस)/.test(text)) {
     return "REVERSE_LOAD";
   }
@@ -531,7 +531,7 @@ export function detectIntent(text: string, entities: ExtractedEntities, ctx: Con
   }
 
   // 10. Book capacity (selecting from matches or confirming booking; do not intercept new route search)
-  if ((/\b(book|reserve)\b/i.test(lower) || /(బుక్|बुक)/.test(text)) && !(entities.from && entities.to)) {
+  if (((/\b(book|reserve)\b/i.test(lower) || /(బుక్|बुक)/.test(text)) || (entities.selectionIndex !== undefined && /\b(option|vehicle|truck|one)\b/i.test(lower))) && !(entities.from && entities.to)) {
     if (entities.selectionIndex !== undefined || ctx.lastMatches.length > 0 || /\b(it|this|that|second|first|third|option|vehicle|truck)\b/i.test(lower)) {
       return "BOOK_CAPACITY";
     }

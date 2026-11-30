@@ -5,6 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useDemoStore } from "@/lib/demo-store";
+import { createInitialContext } from "@/lib/voice/action-router";
+import {
+  CONVERSATION_TEST_LIBRARY,
+  EXTENDED_UTTERANCE_BANK,
+  RESPONSE_TEMPLATES,
+} from "@/lib/voice/conversation-library";
+import { detectIntent, extractEntities } from "@/lib/voice/nlu";
 import {
   evaluateCsvDataset,
   parseQuestionsCsv,
@@ -22,6 +29,34 @@ export function VoiceEvalDashboard() {
   const [languageFilter, setLanguageFilter] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [showAllResults, setShowAllResults] = useState(false);
+  const [librarySection, setLibrarySection] = useState<string>("All");
+
+  const libraryResults = useMemo(() => {
+    const baseCtx = createInitialContext();
+    return CONVERSATION_TEST_LIBRARY.map((tc) => {
+      const entities = extractEntities(tc.utterance);
+      const intent = detectIntent(tc.utterance, entities, baseCtx);
+      const intentOk = tc.expectedIntents.includes(intent);
+      const fromOk = !tc.expectedEntities?.from || entities.from === tc.expectedEntities.from;
+      const toOk = !tc.expectedEntities?.to || entities.to === tc.expectedEntities.to;
+      const weightOk = tc.expectedEntities?.weightKg === undefined || entities.weightKg === tc.expectedEntities.weightKg;
+      const passed = intentOk && fromOk && toOk && weightOk;
+      return { tc, intent, entities, passed };
+    });
+  }, []);
+
+  const librarySections = useMemo(
+    () => Array.from(new Set(CONVERSATION_TEST_LIBRARY.map((c) => c.section))),
+    [],
+  );
+
+  const filteredLibrary = useMemo(
+    () =>
+      librarySection === "All"
+        ? libraryResults
+        : libraryResults.filter((r) => r.tc.section === librarySection),
+    [libraryResults, librarySection],
+  );
 
   const runEvaluation = useCallback(
     (subset: CsvQuestionRecord[], totalCount?: number) => {
@@ -379,6 +414,86 @@ export function VoiceEvalDashboard() {
                   </div>
                 ))
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-lg">
+                    Conversation &amp; Response Test Library ({libraryResults.filter((r) => r.passed).length}/
+                    {libraryResults.length} Passing)
+                  </CardTitle>
+                  <CardDescription>
+                    Structured test cases (Sections A–K), extended natural utterances (Section L), and response templates (Section M).
+                  </CardDescription>
+                </div>
+                <select
+                  aria-label="Filter library section"
+                  value={librarySection}
+                  onChange={(e) => setLibrarySection(e.target.value)}
+                  className="h-9 rounded-md border border-border bg-background px-2.5 text-xs"
+                >
+                  <option value="All">All Sections</option>
+                  {librarySections.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {sec}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
+                {filteredLibrary.map(({ tc, intent, passed }) => (
+                  <div key={tc.id} className="rounded-md border border-border p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{tc.id}</Badge>
+                        <Badge variant="secondary">{tc.section}</Badge>
+                        <span className="font-mono text-muted-foreground">Detected: {intent}</span>
+                      </div>
+                      <Badge variant={passed ? "default" : "destructive"}>{passed ? "PASS" : "FAIL"}</Badge>
+                    </div>
+                    <p className="mt-1.5 font-semibold text-navy">User: &ldquo;{tc.utterance}&rdquo;</p>
+                    <p className="mt-1 text-muted-foreground">Expected reply: {tc.expectedAssistantReply}</p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      UI/backend: {tc.expectedUiBackendResult} · Note: {tc.implementationNote}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-4 border-t border-border pt-4 lg:grid-cols-2">
+                <div>
+                  <h4 className="mb-2 text-xs font-bold uppercase text-muted-foreground">
+                    Section L — Extended Natural-Utterance Question Bank
+                  </h4>
+                  <div className="max-h-56 space-y-2 overflow-y-auto text-xs">
+                    {Object.entries(EXTENDED_UTTERANCE_BANK).map(([group, items]) => (
+                      <div key={group} className="rounded border border-border/70 p-2.5">
+                        <p className="font-bold text-navy">{group} ({items.length})</p>
+                        <p className="mt-1 text-muted-foreground">{items.join(" · ")}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h4 className="mb-2 text-xs font-bold uppercase text-muted-foreground">
+                    Section M — Grounded Response Templates
+                  </h4>
+                  <div className="max-h-56 space-y-2 overflow-y-auto text-xs">
+                    {RESPONSE_TEMPLATES.map((tpl) => (
+                      <div key={tpl.scenario} className="rounded border border-border/70 p-2.5">
+                        <p className="font-bold text-navy">{tpl.scenario}</p>
+                        <p className="mt-0.5 text-foreground/80">{tpl.spokenTemplate}</p>
+                        <p className="mt-0.5 text-muted-foreground">{tpl.uiBackendResult}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </>
